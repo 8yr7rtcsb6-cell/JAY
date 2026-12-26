@@ -309,6 +309,7 @@ describe('guessing', () => {
     for (let turn = 0; turn < 4; turn++) await expect(guess(auth)).rejects.toThrow(/account on this computer\.$/)
     await expect(guess(auth)).rejects.toThrow('Wait 30 seconds')
     await expect(auth.signIn(ADA)).rejects.toThrow('Too many wrong tries')
+    expect(running?.log.all().filter(({ type }) => type === 'sign-in-failed')).toHaveLength(5)
     const again = await start()
     await expect(again.auth.signIn(ADA)).rejects.toThrow('Too many wrong tries')
     clock += 31_000

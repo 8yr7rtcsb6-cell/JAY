@@ -34,6 +34,7 @@ interface Bench {
   /** The part of the account Supabase keeps for the user. */
   metadata: Record<string, unknown>
   paths: string[]
+  passwords: string[]
   onSignIn: ReturnType<typeof vi.fn>
   port: number
   allowed: { yes: boolean }
@@ -42,6 +43,7 @@ interface Bench {
 async function bench({ browser = async (back) => fetch(`${back}?code=good`), on = { google: true, apple: true }, charging = false }: { browser?: Browser; on?: object; charging?: boolean } = {}): Promise<Bench> {
   const metadata: Record<string, unknown> = {}
   const paths: string[] = []
+  const passwords: string[] = []
   let challenge = ''
   const server = createServer((request, response) => {
     let text = ''
@@ -52,7 +54,13 @@ async function bench({ browser = async (back) => fetch(`${back}?code=good`), on 
       const body = text ? (JSON.parse(text) as Record<string, unknown>) : {}
       const send = (status: number, answer: unknown): void => void response.writeHead(status).end(JSON.stringify(answer))
       if (path === '/auth/v1/settings') return send(200, { external: on })
+      if (path.startsWith('/auth/v1/recover')) {
+        challenge = String(body['code_challenge'])
+        void browser(new URL(path, 'http://x').searchParams.get('redirect_to') ?? '', new URL(path, 'http://x'))
+        return send(200, {})
+      }
       if (path === '/auth/v1/user') {
+        if (body['password']) passwords.push(String(body['password']))
         Object.assign(metadata, body['data'])
         return send(200, {})
       }
@@ -81,7 +89,7 @@ async function bench({ browser = async (back) => fetch(`${back}?code=good`), on 
       void browser(url.searchParams.get('redirect_to') ?? '', url)
     }
   })
-  return { account, choices, metadata, paths, onSignIn, port, allowed }
+  return { account, choices, metadata, paths, passwords, onSignIn, port, allowed }
 }
 const credentials = { email: 'someone@example.com', password: 'correct horse', create: false }
 
@@ -128,6 +136,29 @@ describe('signing in with the browser', () => {
     allowed.yes = false
     await expect(account.signInWith('google')).rejects.toThrow('Local-only mode')
     expect(browser).not.toHaveBeenCalled()
+  })
+})
+
+describe('a forgotten online password', () => {
+  it('comes back through the link in the email, and a new one is due', async () => {
+    const { account, passwords, paths } = await bench()
+    expect(await account.forgot('someone@example.com')).toMatchObject({ email: 'someone@example.com', mustSetPassword: true })
+    expect(await account.setPassword('a brand new one')).toMatchObject({ mustSetPassword: false })
+    expect(passwords).toEqual(['a brand new one'])
+    expect(paths.filter((path) => path.startsWith('POST /auth/v1/recover'))).toHaveLength(1)
+  })
+  it('lets nobody in with a link that belongs to another request', async () => {
+    const { account } = await bench({ browser: async (back) => fetch(`${back.replace(/[^/]+$/, 'signed-in-elsewhere')}?code=good`) })
+    const waiting = account.forgot('someone@example.com')
+    setTimeout(() => account.cancel(), 200)
+    await expect(waiting).rejects.toThrow()
+    expect((await account.state()).email).toBeNull()
+  })
+  it('signs out on every computer', async () => {
+    const { account, paths } = await bench()
+    await account.signInWith('google')
+    expect(await account.signOutEverywhere()).toMatchObject({ email: null })
+    expect(paths.some((path) => path.startsWith('POST /auth/v1/logout') && path.includes('global'))).toBe(true)
   })
 })
 

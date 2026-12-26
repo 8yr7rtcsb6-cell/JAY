@@ -5,6 +5,8 @@ import type { JsonFile } from '../services/jsonFile'
 const MOST = 2000
 /** The same thing over and over counts once in this time, so nobody can flush the log by repeating it. */
 const AGAIN_MS = 10_000
+/** Each of these counts, and the waits between tries keep them few. */
+const EACH: EventType[] = ['sign-in-failed', 'recovery-failed', 'confirmation-failed']
 
 export interface SecurityLog {
   add: (type: EventType, about?: { account?: string | null; by?: string | null; detail?: string }) => void
@@ -32,7 +34,7 @@ export async function createSecurityLog(file: JsonFile, now: () => number, isNew
   const add: SecurityLog['add'] = (type, { account = null, by = null, detail = '' } = {}) => {
     const [last] = events
     const same = last && last.type === type && last.account === account && last.by === by && last.detail === detail
-    if (same && now() - last.at < AGAIN_MS && EVENTS[type][0] !== 'info') return
+    if (same && now() - last.at < AGAIN_MS && EVENTS[type][0] !== 'info' && (account === null || !EACH.includes(type))) return
     events = [{ at: now(), type, account, by, detail: detail.slice(0, 200) }, ...events]
     // Alerts stay longer than everything else.
     if (events.length > MOST) {

@@ -152,6 +152,7 @@ export function AccountPanel(): React.JSX.Element | null {
           <button type="button" disabled={busy !== null} onClick={() => void signOutEverywhere()} className="text-sm text-cyan underline underline-offset-3">
             Sign out on all computers
           </button>
+          <p className="mt-1! text-sm text-mute">Another computer that is syncing right now can go on for up to an hour.</p>
           <p className="text-sm text-mute">
             Your work stays on this computer. To have it on your others too, switch on the{' '}
             <button type="button" onClick={() => useUi.getState().openSettings('copy')} className="text-cyan underline underline-offset-3">

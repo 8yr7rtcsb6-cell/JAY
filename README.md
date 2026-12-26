@@ -1,6 +1,6 @@
 # JAY
 
-A desktop AI assistant that runs on your own computer. Free, open source, and it works without an account. You can add paid AI services with your own API keys if you like.
+A desktop AI assistant that runs on your own computer. Free, open source, and it works offline. You open it with an account that exists only on your computer. You can add paid AI services with your own API keys if you like.
 
 ## Run it
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The first start walks you through your name and theme, an account and plan if you want one, privacy, a local AI model, voice and camera. You can skip it, and run it again from Settings.
+The first time, you create an account on this computer and save its recovery code. Then a short setup walks you through your name and theme, an online account and plan if you want one, privacy, a local AI model, voice and camera. You can skip it, and run it again from Settings.
 
 ## Give it a brain
 
@@ -55,7 +55,7 @@ On the **Connections** page you can add Claude, ChatGPT, Gemini, Grok, DeepSeek,
 2. Press **Paste key**. JAY reads it from the clipboard, checks it with the service and clears the clipboard.
 3. Tick the models you want. They then appear in Smart Mode and JAY Council.
 
-**Your keys** are encrypted with Keychain on macOS, DPAPI on Windows, or GNOME Keyring or KWallet on Linux. They never enter JAY's interface, its logs or its settings files. Without a secure store, JAY keeps a key in memory and forgets it when you close the app.
+**Your keys** are encrypted with Keychain on macOS, DPAPI on Windows, or GNOME Keyring or KWallet on Linux. JAY encrypts them with your own account's key as well. They never enter its interface, its logs or its settings files.
 
 **Your spending** has a monthly limit per service, $10 to begin with, and one for everything together if you want. JAY shortens or refuses a reply that could pass it. Costs are calculated from reported tokens and list prices, so set a limit in the service's own account as well.
 
@@ -294,7 +294,7 @@ JAY can open applications, find files, read documents, open websites, create fol
 
 ## What JAY remembers
 
-Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite database on your computer. It needs no account, and nothing is uploaded unless you switch on the cloud copy. Work from earlier versions of JAY moves over by itself.
+Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite database on your computer. It is encrypted, and nothing is uploaded unless you switch on the cloud copy. Work from earlier versions of JAY moves over by itself.
 
 **Memories need your yes.** Say "Remember that I use metric units", or mention something like "I prefer PETG", and JAY asks whether to keep it. Answer "yes" or press **Remember**. Under **Memory** you can edit each one, pause it or forget it. JAY refuses what looks like a password, a key or a card number.
 
@@ -306,28 +306,29 @@ Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite d
 
 - After a crash JAY opens where you were, with the message you were typing. You can lose the last second or two
 - A damaged database is set aside. JAY goes back to the newest good backup and adds what it can still read
-- JAY makes a backup every day and keeps seven days and four weeks. They are on the same disk, so also use **Save a full backup** now and then. That file holds your 3D models too, and opens on another computer
+- JAY makes a backup every day and keeps seven days and four weeks. They are on the same disk, so also use **Save a full backup** now and then. That file holds your 3D models too, is encrypted, and opens on another computer with the password or recovery code you had when you made it
 
 **It's your data.** Search everything, export it as Markdown or JSON, or delete it. Deleted work stays in the bin for 30 days. After that, or when you delete it for good, it is also removed from versions and backups. Forgetting a memory does that at once, but a conversation where you said it stays until you delete that as well. Copies you saved elsewhere are yours to delete.
 
 **Good to know:**
 
-- The database isn't encrypted. Anyone who can use your account on this computer can read it. Turn on disk encryption if that matters to you
-- A full backup isn't encrypted either. It has no API keys, settings, machines or usage
+- Dates, sizes and the number of things you saved are readable in the database. What you wrote and made isn't
+- Backups you saved elsewhere with an earlier version aren't encrypted. Make a new one and delete those
+- What you export, and originals you save, are ordinary readable files
+- A full backup has no API keys, settings, machines or usage
 - Search looks for words and beginnings of words, not for meaning
 
 ## Keep a cloud copy (optional)
 
 JAY can keep a copy of your library in a [Supabase](https://supabase.com) project, so your other computers have the same one. JAY itself still works from the file on your computer, also without the internet.
 
-First sign in under **Settings → Account and plans**. Then switch on **Keep the copy up to date by itself** under **Settings → Cloud copy**, here and on your other computers. Signing in alone copies nothing.
+First sign in under **Settings → Online account and plans**. Then switch on **Keep the copy up to date by itself** under **Settings → Cloud copy**, here and on your other computers. Signing in alone copies nothing.
 
 - **Copied:** memories, conversations, 3D scenes, CAD designs, councils and their folders. You choose which
 - **Never copied:** API keys, settings, machines, imported 3D model and STEP files, older versions and the bin
 - If two computers change the same thing before they sync, you keep both
 - **It isn't end-to-end encrypted.** Each account can only read its own rows, but whoever runs JAY's Supabase project can read everything in it
 - **Delete the cloud copy** empties it. What's on your computer stays
-- There's no password reset in JAY. Do that in the Supabase dashboard, under Authentication
 
 **To use another project:** run the files in `supabase/migrations` in its SQL editor, and change the two lines in `src/main/sync/project.ts` to its address and publishable key. That key is meant to be public. Never put the secret key there.
 
@@ -344,9 +345,24 @@ Everything is under **Settings**:
 
 **Local-only mode** is there too. JAY then sends nothing over the internet: no paid AI, cloud copy, downloads, websites or web searches, and no Ollama or Whisper on another computer. Links you click still open in your browser, and Forge still reaches machines on your own network, so you can always stop one.
 
-## Your account
+## Who can open JAY
 
-An account is for JAY Professional and the cloud copy. Everything in Community works without one. Sign in during setup or in **Settings → Account and plans**, with Google, Apple or an email address. With an email address, Supabase sends you a link: click it (the page it opens may stay empty), then sign in.
+You open JAY with an email address and password. This account lives on your computer only: nobody checks the address, and it needs no internet.
+
+- **Your password encrypts your work:** conversations, projects, models, settings and API keys. JAY keeps only a hash made with Argon2id. You enter it each time JAY starts
+- **Save the recovery code.** It is the only way in if you forget your password. Nobody can reset it for you, not even the administrator
+- **JAY signs you out** after 30 minutes without anyone at the computer, and after 24 hours at the latest. Reminders and "Hey JAY" wait until you are back
+- **Others can have their own account.** They can't read your work, and you can't read theirs
+- **After five wrong passwords** there is a wait that grows to 15 minutes
+- **Settings → Your account** is for a new password, a new recovery code, your activity and deleting everything
+
+The first account is the **administrator**. The shield at the top opens **Security**: sign-ins, failed attempts, alerts, accounts and roles, administrator actions, and checks JAY runs on itself. Changes there ask for your password again.
+
+**What this doesn't stop:** someone who controls your computer's own user account, or malware on it, could change JAY itself. Keep the computer locked, updated and its disk encrypted.
+
+## Your online account
+
+An online account is for JAY Professional and the cloud copy. Everything in Community works without one. Sign in during setup or in **Settings → Online account and plans**, with Google, Apple or an email address. With an email address, Supabase sends you a link: click it (the page it opens may stay empty), then sign in.
 
 Then pick a plan. You can change it at any time.
 
@@ -390,7 +406,8 @@ The left half follows the navigation. The right half is always JAY. Drag the bar
 | Computer | What JAY may do on this computer, what you approved, reminders and the activity log |
 | Memory | What JAY knows about you, search, export, backups and the bin |
 | Connections | API keys, cloud models, spending limits and usage |
-| Settings | AI services, limits, personality, voice, camera, gestures, themes, 3D quality, machines, shortcuts, memory, cloud copy, privacy, account and plans |
+| Settings | AI services, limits, personality, voice, camera, gestures, themes, 3D quality, machines, shortcuts, memory, cloud copy, privacy, your account, online account and plans |
+| Security | For the administrator, behind the shield: activity, alerts, accounts and checks |
 
 These are the usual keys. You can change them in Settings.
 
@@ -408,7 +425,7 @@ Architecture and conventions are in [CLAUDE.md](CLAUDE.md).
 
 ## Licences
 
-JAY is [MIT](LICENSE). Hand tracking uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its bundled hand model (Apache-2.0), see [NOTICE.md](resources/hands/NOTICE.md). [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) reads PDFs. [Rapier](https://rapier.rs) (Apache-2.0) calculates the physics. The speech features build on:
+JAY is [MIT](LICENSE). Hand tracking uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its bundled hand model (Apache-2.0), see [NOTICE.md](resources/hands/NOTICE.md). [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) reads PDFs. [Rapier](https://rapier.rs) (Apache-2.0) calculates the physics. [hash-wasm](https://github.com/Daninet/hash-wasm) (MIT) hashes passwords. The speech features build on:
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and the Whisper models (MIT)
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which runs the voices and "Hey JAY". The two bundled models are described in [NOTICE.md](resources/voice/NOTICE.md)

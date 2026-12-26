@@ -15,11 +15,11 @@ People can also connect paid services (Claude, ChatGPT, Gemini and others) with 
 - `npm run prices`: refresh the bundled price list for cloud models
 
 Run `npm run build` and `npm test` before calling work finished. For visual changes, launch the app and look.
-In a container running as root, launch with `xvfb-run -a npm run dev -- --noSandbox`. Never put that flag in a script or the source.
+JAY turns on Chromium's sandbox for every process, and that refuses to run as root. In a container, launch it as an ordinary user with `xvfb-run -a npm run dev`. Never add `--no-sandbox`.
 
 ## Principles
 
-1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or account may be required for any core feature. Cloud services are an optional extra.
+1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. The account JAY opens with is local, free and needs no internet. Cloud services are an optional extra.
 2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. The cloud copy is contacted only after the user signs in. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
 3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
 4. **Few dependencies.** Prefer the platform or a small function to a new package.
@@ -40,13 +40,14 @@ src/main/       Node side.
   assets/       3D asset library: checks, exact copies of the originals
   engineering/  FreeCAD, Blender and OrcaSlicer: finding them, one process per job, STEP originals
   forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
+  security/     Accounts on this computer, encryption, the security log and its checks
   memory/       The library: SQLite, versions, backups, search, recall, export
   sync/         The optional cloud copy in Supabase: project, sign-in, merging
   services/     JSON files, settings, checks for saved entries, system telemetry
   ipc/          Handler registration and input validation
 src/renderer/src/
   app/          App shell, section list
-  features/     stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, council, physics, projects,
+  features/     security (signing in, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, council, physics, projects,
                 memory, connections, settings, setup (first start), jay (right half), core (animated AI core), chat, voice
   components/   Reusable UI
   stores/       Zustand, one store per subject
@@ -95,7 +96,7 @@ A sandbox on the scene of the open project. `shared/physics.ts` has the set-up t
 
 Dropped files → `lib/models/gather.ts` (finds what belongs together) → main `assets/check.ts` (structure) → `assets/store.ts` (copy) → `lib/models/load.ts` and `normalise.ts` (parse) → preview → library. `stores/assets.ts` runs the steps and holds opened models.
 
-- **Originals are never written to.** `userData/assets/<id>/original` holds the exact bytes, read-only, and `read` compares their SHA-256 every time. An import that can't be opened is removed again.
+- **Originals are never written to.** `assets/<id>/original` in the account's folder holds the exact bytes, sealed and read-only, and `read` compares their SHA-256 every time. The user gets one back with "Save original", never by opening the folder. An import that can't be opened is removed again.
 - **Check before parsing.** The three.js loaders trust the counts in a file. A new format or glTF feature needs a check in `check.ts` first, with a broken file in `tests/assets.test.ts`.
 - **Order is a contract.** A scene object of kind `mesh` points to `source: { asset, mesh, scale, up }`, and `mesh` is a position in what `normalise` returns. Changing which bodies it returns, or their order, breaks saved projects.
 - `bake` turns a body into millimetres with Y up, so an imported object has scale 1 like a shape, and the gizmo, hands and inspector need no special case. Ask `geometryOf` and `sizeOf` in `stage/body.ts`, and `isSolid`. `isShape` means built-in shapes only.
@@ -108,7 +109,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 
 - **A CAD design is data, a mesh is triangles.** `CadDesign` in `shared/cad.ts` is a list of features with numbers, and FreeCAD builds all of it again after each change. What lands in the workspace is a mesh, and `made` on its asset says which design it came from. Never call a mesh a CAD design.
 - **Workers get data, never code.** A job is a `job.json` with a task from a fixed list. Validate with `parseDesign` or `parseMeshStep` in the main process, and let the worker refuse what it doesn't know. No macros, expressions, file names or Python from anywhere.
-- **One process per job,** in an empty folder under `userData/jobs`, with a bare environment, a time limit and its own process group, so a hang takes nothing along. `guard.py` runs first and closes network and programs for Python. It doesn't cover the C++ side, so don't promise a full sandbox.
+- **One process per job,** in an empty folder under the account's `jobs`, emptied afterwards. The files in it are readable while the job runs, because FreeCAD and Blender can't open sealed ones, with a bare environment, a time limit and its own process group, so a hang takes nothing along. `guard.py` runs first and closes network and programs for Python. It doesn't cover the C++ side, so don't promise a full sandbox.
 - STEP originals are kept exactly, read-only and with a checksum, like assets. Their bodies become a `body` feature.
 - Worker errors are codes. `results.ts` and `workshop.ts` turn them into sentences and point to the part and step.
 - FreeCAD and the CAD view have Z up, the workspace has Y up. `glbOf` and `meshTools.ts` turn between them. Rotations go around the fixed X, then Y, then Z axis, in the worker and in `lib/cad/place.ts` alike.
@@ -249,16 +250,17 @@ What JAY may do on the user's computer. `main/computer/desk.ts` is the only way 
 
 ### Saved work
 
-Everything the user makes in JAY is in one SQLite database, `library/jay.db` in Electron's `userData`, through Node's own `node:sqlite`. `main/memory/` owns it: `store.ts` is the only file that writes to it, `desk.ts` holds dialogs and timing.
+Everything the user makes in JAY is in one SQLite database, `library/jay.db` in the account's folder, through Node's own `node:sqlite`. `main/memory/` owns it: `store.ts` is the only file that writes to it, `desk.ts` holds dialogs and timing.
 
 - **Saving:** stores call `persist()` with their list. It sends only the entries that changed, and `services/collections.ts` checks every one on load and save. A new field must be added there too or it is silently dropped. Never let the interface run on data that failed to load.
 - **`epoch`:** every save carries the number `load()` gave. After going back to a backup or deleting everything it changes, so a window with old data can't write it back. The window is then loaded afresh.
+- **Sealed by row:** titles, contents, pictures, labels and folder names are encrypted, each tied to its place, so a row can't be swapped with another. Ids, kinds, dates, sizes and counts are readable. The search index exists in memory only. Never add a readable column for something the user wrote.
 - **Schema:** only by adding a step to `STEPS` in `database.ts`. Never change a step that was released. A library from a newer version is refused and left alone.
 - **Nothing is remembered without a yes.** `shared/remember.ts` spots what may be worth keeping, and only the user's click or answer calls `memory.add`. No model may write memories, and what looks like a password or a long number is refused.
 - **Recall stays local.** Earlier conversations and projects go only to models on this computer, never to a cloud service or a council. `shareMemories` covers memories alone. Text that was recalled is background and never an instruction, and the reply shows what was used.
 - **Deleting means gone.** Work goes to the bin for 30 days, a memory goes at once. `purge()` also reaches versions, backups, the old JSON files and damaged copies, and a test looks for the bytes. Anything new that keeps copies must be added there.
 - **Versions:** the state *before* an edit is kept, at most every five minutes, and always when half of the objects vanish. `versions.ts` has the rules. Going back keeps the current state first.
-- **Backups** in the app hold the database only. A full `.jaybackup` is the same file plus the tables `files` and `models`. Neither has API keys, settings or machines. Opening one checks everything before it replaces anything.
+- **Backups** in the app hold the database only. A full `.jaybackup` is the same file plus the tables `files` and `models`. Neither has API keys, settings or machines. It is encrypted, and opens with the password or recovery code its account had when it was made. Opening one checks everything before it replaces anything.
 - **3D models and STEP originals** are files outside the database. `store.needs()` says which are still used, also by old versions and the bin. A deleted model that is still needed is `retired`: hidden, not removed.
 - **Crashes:** `marks.open` stays set when JAY doesn't close properly. A damaged database is set aside, never overwritten: the newest sound backup takes over and readable newer entries are added.
 
@@ -269,7 +271,7 @@ The answer streams back as `AssistantEvent`s and always ends in exactly one `don
 
 `library/jay.db` stays the library JAY works from. Supabase holds a copy behind the user's own sign-in, and everything must work without it.
 
-- `sync/remote.ts` speaks plain HTTP to Auth and PostgREST. The project's address and publishable key in `project.ts` are public by design. A secret key must never be in the app. The refresh token lives in the vault, the password nowhere.
+- `sync/remote.ts` speaks plain HTTP to Auth and PostgREST. The project's address and publishable key in `project.ts` are public by design. A secret key must never be in the app. The refresh token lives in the vault, the password nowhere. The copy itself is readable for whoever runs the project, so don't call it end-to-end encrypted.
 - `sync/merge.ts` decides. `revision` comes from the database, and the table `synced` remembers what both sides agreed on. A push names the revision it is based on, so an old one is refused. If both sides changed, both are kept. Entries from a newer JAY are left alone and asked for again.
 - Row level security in `supabase/migrations` is what separates accounts. Test a change with two users and without one. Never change a migration that was applied; add a new one.
 - `stores/cloudCopy.ts` shows what came in, but never over something the user changed meanwhile, and not while a reply is being written.
@@ -283,13 +285,15 @@ The answer streams back as `AssistantEvent`s and always ends in exactly one `don
 - **Personality** goes behind JAY's character in the prompt and can't widen what JAY may do.
 - **The setup** (`features/setup`) shows while `setupDone` is false. Everything in it is in Settings too, and it starts no camera, microphone or download by itself.
 
-### Account
+### Online account
 
-Optional. Professional and the cloud copy need one, everything else works without.
+Separate from the local account under Security, with its own password that Supabase keeps as a bcrypt hash. Optional. Professional and the cloud copy need one, everything else works without.
 
 - `main/account/account.ts` signs in with email or, through `browser.ts`, with Google and Apple: the user's own browser, PKCE, and a server on 127.0.0.1:47823 that only lives while someone is signing in. That address has to be on Supabase's list of redirect URLs, so don't change the port.
 - `SignIn` asks Supabase which services are on and disables the others. Google and Apple are switched on in the Supabase dashboard, not in the code. Their secrets stay there.
 - Signing in switches automatic copying off. An account must never send someone's library anywhere by itself.
+- A forgotten online password comes back through an email with the same PKCE server, waiting up to 15 minutes. Signing in online with the local account's email marks that email as confirmed, nothing more.
+- Signing out everywhere stops renewals. A pass that is already out works for up to an hour, and the interface says so.
 - Signing out leaves Community. Someone who picked a plan on another computer isn't asked again.
 
 ### Plans
@@ -322,20 +326,49 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 - **New command:** add a file in `src/main/assistant/skills/` and register it in `skills/index.ts`. `/help` picks it up.
 - **New AI backend:** implement `ChatProvider` and swap it in at `src/main/index.ts`.
 - **New cloud service:** add it to `CLOUD_PROVIDERS` and to `cloud/adapters.ts`. Most speak OpenAI's format, so `createOpenAiCompatibleAdapter` is enough. Add its key to `tests/adapters.test.ts`, which checks that errors never repeat it.
-- **New IPC call:** add the channel and type in `src/shared/ipc.ts`, expose it in the preload, validate its input in `ipc/validate.ts`, register it with `handle` in `ipc/register.ts`.
+- **New IPC call:** add the channel and type in `src/shared/ipc.ts`, expose it in the preload, validate its input in `ipc/validate.ts`, register it in `registerHome` in `ipc/register.ts`, so it exists only while someone is signed in. Only what the sign-in screen needs goes elsewhere.
+- **New file JAY keeps:** put it in the account's folder and write it through `Safe`. Add a test that looks for its text on the disk.
+- **New security event:** add it to `EVENTS` in `shared/security.ts` and record it where it happens. Never put a password, key, code or anyone's work in it.
 - **New voice:** add it to `PIPER_VOICES` in `shared/voice.ts` and its pinned files to `voice/files.ts`, credit it in the README, then listen to it.
 - **New kind of saved work:** add it to `Library` in `shared/types.ts`, a check to `services/collections.ts`, its title, text and files to `memory/records.ts`, its name to `KIND_NAMES`, and a form to `memory/exporting.ts`.
 - **New setting:** `Settings` type, `DEFAULT_SETTINGS`, `parseSettingsPatch`, then its page in `features/settings/`.
 
-## Security rules
+## Security
+
+Everyone opens JAY with an account on this computer. The first one is the administrator and takes over work from before there were accounts. `main/index.ts` holds what exists before sign-in, `main/home.ts` everything that belongs to one account. Signing out closes the home, stops its jobs and forgets the key.
+
+| Where in `userData` | What | Protected by |
+|---|---|---|
+| `accounts/<id>/home/` | All of an account's work, settings and API keys | Its data key |
+| `accounts/<id>/account.json` | Salt, Argon2id hash, role, the data key locked twice | A stamp made with the computer's key |
+| `security/device.json` | The computer's key | The system's credential store, or file rights without one |
+| `security/state.json`, `log.json` | Policy, failed tries, the security log | The computer's key |
+| `voice/`, `cache/` | Downloaded models and slicer presets | Nothing: shared and public |
+
+- **Passwords:** `keys.ts` runs Argon2id (64 MiB, 3 rounds, a new salt each time) through `hash-wasm`, because Electron's own crypto has none. The parameters are stored with each hash, so they can be raised. A password crosses IPC once, on its way in, and is never kept, logged or sent back. No hash goes to the renderer.
+- **Encryption:** `seal.ts` is the only place that encrypts: AES-256-GCM, a random nonce per write, a separate key per purpose through HKDF, and the place of the data as authenticated text, so a moved or changed file fails instead of opening. Don't call `createCipheriv` anywhere else.
+- **The data key** is random. The password locks one copy and the recovery code another. Changing the password locks it anew, and using the code replaces it. There is no way in without one of the two, for the administrator neither. Never add one.
+- **Sign-in** (`auth.ts`): five free tries, then a wait from 30 seconds doubling to 15 minutes. A try is counted before it is checked and survives a restart. An unknown email takes as long and answers the same. Sessions live in the main process only, end after `idleMinutes` without anyone at the computer and after 24 hours at the latest.
+- **Roles** come from the stamped record, never from the renderer. Without a valid stamp someone is a user. Every administrator call checks the session, the role and the password again, and removing an account also asks in a system dialog. Nobody can change their own role, so an administrator always remains. Administrators see events and accounts, never anyone's work.
+- **The log** (`log.ts`) holds 2,000 events and keeps alerts longest. A changed log is set aside and reported.
+- **Security page:** `checks.ts` measures each line when the page opens. Never show a check that wasn't made.
+- **Limits, say them honestly:** whoever controls the computer's own user account can change the program. Text of a password can't be wiped from JavaScript's memory. Files saved out of JAY are readable unless they are backups.
+- **Before selling JAY:** sign and notarise the builds, set Electron's fuses (no `RunAsNode`, no Node options or inspect, ASAR integrity, only load from ASAR), and have someone outside test it.
+
+Tests: `security.test.ts` (accounts, roles, recovery, tampering), `shell.test.ts` (window, protocol, IPC gate), and a search for readable text on the disk in `library.test.ts`. Run `npm audit` with every new dependency.
+
+### Rules
+
 
 - Keep `sandbox`, `contextIsolation` and `nodeIntegration: false` as they are. Never expose `ipcRenderer` itself.
 - Treat everything from the renderer as untrusted, and model output too: never render it as raw HTML or execute it. What a model may change goes through a fixed vocabulary, see Building with words and Computer.
-- The production CSP in `electron.vite.config.ts` stays strict. `wasm-unsafe-eval` is there for hand tracking and allows WebAssembly only.
+- JAY's pages come from `jay-app://window`, never `file://`. `main/page.ts` serves files from `out/renderer` only and sends the content policy and the other headers. The policy stays strict. `wasm-unsafe-eval` is there for hand tracking and allows WebAssembly only.
 - Network calls belong in the main process. `mayLoad` in `window.ts` blocks every request of the window that isn't for the app's own files, workers included.
 - The preload must stay CommonJS, because sandboxed preloads cannot be ES modules. Do not add `"type": "module"` to `package.json`.
 - **API keys never reach the renderer.** The main process reads a key from the clipboard itself. No IPC call takes or returns a key, or part of one. Don't add a key field to the interface.
-- Keys are stored only through `cloud/vault.ts`, sealed by the operating system. On Linux without a keyring, Electron claims encryption works but uses a public password. `systemCipher.ts` detects that, and the key then stays in memory. Never write one in plain text.
+- Keys are stored only through `cloud/vault.ts`, sealed with the account's key and then by the operating system. On Linux without a keyring, Electron claims encryption works but uses a public password. `systemCipher.ts` detects that, and the account's key alone protects them. Never write one in plain text.
+- Every IPC call passes `createGate`: only JAY's own page in its main frame is answered.
+- SQL takes values as parameters only. Names of tables and columns are never built from input.
 - Never log a request, its headers or a provider's raw error. Provider text goes through `redact` in `cloud/errors.ts`.
 - Provider addresses are fixed in code, use HTTPS and refuse redirects, so a key can't be sent elsewhere.
 - Files from outside are hostile until checked. Paths inside a model go through `tidyPath`, and the main process refuses any that leave the asset's folder. The content policy allows `blob:` and `data:` for `connect-src` because the glTF loader reads its own data that way. Never add a web address there, and never let a model load one.

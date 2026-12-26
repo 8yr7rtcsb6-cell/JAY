@@ -70,6 +70,7 @@ export function TitleBar(): React.JSX.Element {
   const saveFailed = useUi((state) => state.saveFailed)
 
   const localOnly = useSystem((state) => state.settings.localOnly)
+  const ready = useSystem((state) => state.settings.setupDone)
   const section = useUi((state) => state.section)
   const signOut = useAuth((state) => state.signOut)
   const email = useAuth((state) => state.state?.me?.email ?? '')
@@ -88,7 +89,7 @@ export function TitleBar(): React.JSX.Element {
         {saveFailed && 'Changes not saved'}
       </p>
       <div className="ml-auto flex shrink-0">
-        {isAdmin && <IconButton icon="shield" label="Security" pressed={section === 'security'} onClick={() => useUi.getState().go('security')} />}
+        {isAdmin && ready && <IconButton icon="shield" label="Security" pressed={section === 'security'} onClick={() => useUi.getState().go('security')} />}
         <IconButton icon="lock" label={`Sign out ${email}`} onClick={() => void signOut()} />
         <WindowButtons />
       </div>
