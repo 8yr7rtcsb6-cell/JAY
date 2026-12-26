@@ -18,6 +18,16 @@ function cpuTimes(): { idle: number; total: number } {
 
 const MIN_SAMPLE_MS = 500
 
+/**
+ * The part of the memory that programs really hold. On a Mac the system fills whatever is free with files it can drop
+ * at any time, and Node counts those as used, so every Mac would look full.
+ */
+export function memoryUse(platform: NodeJS.Platform, read: () => { total: number; free: number; fileBacked?: number; purgeable?: number }): number {
+  if (platform !== 'darwin') return 1 - freemem() / totalmem()
+  const { total, free, fileBacked = 0, purgeable = 0 } = read()
+  return Math.min(1, Math.max(0, 1 - (free + fileBacked + purgeable) / total))
+}
+
 async function diskUse(folder: string): Promise<number | null> {
   try {
     const { blocks, bavail } = await statfs(folder)
@@ -43,7 +53,7 @@ export function createTelemetry(folder: string): TelemetryReader {
       }
       return {
         cpu,
-        memory: 1 - freemem() / totalmem(),
+        memory: memoryUse(process.platform, () => process.getSystemMemoryInfo()),
         disk: await diskUse(folder),
         uptimeSeconds: Math.round(uptime())
       }

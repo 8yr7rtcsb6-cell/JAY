@@ -22,7 +22,8 @@ JAY Mark I, version 0.2.0, public beta. Everything here was checked by automatic
 
 ## Never tried
 
-- **The Windows, macOS and ARM versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
+- **The Windows and ARM Linux versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
+- **Most of the macOS version.** One person has started it on a Mac, signed in and connected a Gemini key. Nothing else was tried there
 - **The `.rpm` package,** and any Linux other than Ubuntu 24.04
 - **A normal Ubuntu desktop.** It limits sandboxes more than the test container did. The `.deb` brings a rule for that, which was installed but never put to the test
 - **A real camera, microphone, loudspeaker or graphics card.** The camera and hand tracking were tried with recorded pictures, speech with recorded and computer-made voices
