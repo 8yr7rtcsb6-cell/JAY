@@ -1,0 +1,4 @@
+@import '../../renderer/src/styles/index.css';
+/* The parts of JAY this page is made of. */
+@source '../../renderer/src/components';
+@source '../../renderer/src/features/{account,admin,door,security}';

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { passwordProblem, SESSION_HOURS, type AuthState } from '../src/shared/security'
+import { passwordProblem, SESSION_HOURS } from '../src/shared/security'
 import type { Cipher } from '../src/main/cloud/vault'
 import { parseEntrance, parseNewPassword, parsePolicy, parseRole } from '../src/main/ipc/auth'
 import { createLibraryStore } from '../src/main/memory/store'
@@ -100,7 +100,7 @@ async function edit(id: string, change: (account: Record<string, unknown>) => vo
     await writeFile(file, JSON.stringify(account))
   }
 }
-const idOf = (state: AuthState): string => state.me?.id ?? ''
+const idOf = (state: Awaited<ReturnType<Auth['state']>>): string => state.me?.id ?? ''
 async function everything(): Promise<string> {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
   return (await Promise.all(files.map(async (entry) => (await readFile(join(entry.parentPath, entry.name))).toString('latin1')))).join('\n')
@@ -683,7 +683,7 @@ describe('work from before there were accounts', () => {
 
 describe('what the window may send', () => {
   it('is checked, and an error never repeats a password', () => {
-    expect(parseEntrance({ ...ADA, role: 'admin' })).toEqual(ADA)
+    expect(parseEntrance({ ...ADA, role: 'admin' })).toEqual({ ...ADA, remember: false })
     const secret = 'secret '.repeat(200)
     for (const run of [
       () => parseEntrance(null), () => parseEntrance({ email: 1, password: 'x' }), () => parseEntrance({ email: 'a@b.cd', password: secret }), () => parseEntrance({ email: secret, password: 'x' }),

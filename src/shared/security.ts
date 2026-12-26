@@ -23,6 +23,24 @@ export interface AuthState {
   /** There is work from before accounts, and it goes to the first one. */
   hasOldWork: boolean
   mayRegister: boolean
+  door: Door
+}
+
+/** What JAY's first page starts with. */
+export interface Door {
+  /** Whoever was here last, if they wanted to be remembered. */
+  email: string
+  remember: boolean
+  /** `old`: the password was changed on another computer, so this one asks for its old one or its recovery code. `new`: a new password is due. */
+  ask: 'old' | 'new' | null
+}
+export interface Entered {
+  state: AuthState
+  /** A recovery code to show once. It is stored nowhere. */
+  code: string | null
+  /** What the code opens: the work on this computer, or the online account too. */
+  scope: 'here' | 'both'
+  notice: string
 }
 
 export interface Policy {

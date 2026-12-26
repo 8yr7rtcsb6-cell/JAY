@@ -85,7 +85,7 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
     case 'security':
       return <SecurityView />
     case 'admin':
-      return <AdminView />
+      return <AdminView onChange={() => void useAdmin.getState().load()} />
     case 'ultron':
       return <UltronView />
     case 'settings':

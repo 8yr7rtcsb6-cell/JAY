@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ADMIN_ROLES, NOTE_MAX, USER_FILTERS, USERS_PAGE, type AdminAction, type AdminOverview, type AdminRole, type AdminUser, type UserFilter, type UserPage } from '@shared/admin'
 import { PLAN_NAMES } from '@shared/plans'
 import { Button } from '@/components/Button'
+import { adminApi } from '@/lib/adminApi'
 import { Confirm } from '../security/Confirm'
 import { act } from './AdminView'
 
@@ -9,7 +10,7 @@ const SEARCH_WAIT_MS = 300
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
 const FILTERS = Object.entries(USER_FILTERS) as [UserFilter, string][]
 
-type Kind = 'grant' | 'revoke' | 'reset' | 'suspend' | 'restore' | 'admin' | 'user'
+type Kind = 'grant' | 'revoke' | 'reset' | 'suspend' | 'restore' | 'admin' | 'user' | 'sign-out' | 'delete'
 const WORDS: Record<Kind, { button: string; title: (name: string) => string; detail: string; yes: string }> = {
   grant: { button: 'Give Professional', title: (name) => `Give ${name} Professional for free?`, detail: 'They have every Professional feature without paying, also once JAY costs money.', yes: 'Give Professional' },
   revoke: { button: 'Take Professional away', title: (name) => `Take Professional away from ${name}?`, detail: 'They have Community from now on and can’t pick Professional themselves. Their work stays, and they can still open, export and delete it.', yes: 'Take it away' },
@@ -17,14 +18,16 @@ const WORDS: Record<Kind, { button: string; title: (name: string) => string; det
   suspend: { button: 'Suspend', title: (name) => `Suspend ${name}?`, detail: 'They have Community and can’t add to their cloud copy. They can still read, export and delete what is theirs. You can end this at any time.', yes: 'Suspend' },
   restore: { button: 'End suspension', title: (name) => `End the suspension of ${name}?`, detail: 'Everything works for them as it did before.', yes: 'End it' },
   admin: { button: 'Make administrator', title: (name) => `Make ${name} an administrator?`, detail: 'They can see all accounts and this activity log, give and take away Professional, suspend accounts and change JAY’s settings. They can’t make others administrators or change you.', yes: 'Make administrator' },
-  user: { button: 'Remove as administrator', title: (name) => `Take the administrator role away from ${name}?`, detail: 'They keep their account and lose this page at once.', yes: 'Take it away' }
+  user: { button: 'Remove as administrator', title: (name) => `Take the administrator role away from ${name}?`, detail: 'They keep their account and lose this page at once.', yes: 'Take it away' },
+  'sign-out': { button: 'Sign out everywhere', title: (name) => `Sign ${name} out on all devices?`, detail: 'They have to enter their password again. Good when a device was lost.', yes: 'Sign them out' },
+  delete: { button: 'Delete account', title: (name) => `Delete the account of ${name} for good?`, detail: 'Their online account and everything in their cloud copy is gone, and nobody can bring it back. What is on their own computers stays there.', yes: 'Delete for good' }
 }
 
 /** What an administrator may do with this account. The database checks it again. */
-function choicesFor({ role, access, suspended }: AdminUser, myRole: AdminRole): Kind[] {
+function choicesFor({ role, access, suspended, sessions }: AdminUser, myRole: AdminRole): Kind[] {
   if (role === 'owner' || (role && myRole !== 'owner')) return []
   const rights: Kind[] = myRole !== 'owner' ? [] : role ? ['user'] : suspended ? [] : ['admin']
-  return [...(access === 'granted' ? [] : ['grant' as const]), ...(access === 'revoked' ? [] : ['revoke' as const]), ...(access ? ['reset' as const] : []), ...(role ? [] : [suspended ? ('restore' as const) : ('suspend' as const)]), ...rights]
+  return [...(access === 'granted' ? [] : ['grant' as const]), ...(access === 'revoked' ? [] : ['revoke' as const]), ...(access ? ['reset' as const] : []), ...(role ? [] : [suspended ? ('restore' as const) : ('suspend' as const)]), ...rights, ...(sessions > 0 ? ['sign-out' as const] : []), ...(role ? [] : ['delete' as const])]
 }
 
 const planText = ({ role, access, until, picked, suspended }: AdminUser): string =>
@@ -43,19 +46,20 @@ const planText = ({ role, access, until, picked, suspended }: AdminUser): string
             : 'No plan picked yet'
 
 function Row({ user, myRole, onPick }: { user: AdminUser; myRole: AdminRole; onPick: (kind: Kind) => void }): React.JSX.Element {
-  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended } = user
+  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended, plan, sessions } = user
   const name = email || 'Hidden email'
   return (
     <li className="py-3">
       <p className="break-all select-text">
-        {name} {role && <span className="text-cyan">{ADMIN_ROLES[role]}</span>}
+        {name} {role && <span className="text-cyan">{ADMIN_ROLES[role]}</span>} <span className="text-sm text-mute">{PLAN_NAMES[plan]}</span>
       </p>
       <p className={`text-sm ${suspended || access === 'revoked' ? 'text-amber' : 'text-mute'}`}>
         {planText(user)}
         {note && `. ${note}`}
       </p>
       <p className="text-sm text-mute">
-        Since {day.format(createdAt)}, {lastSignIn ? `last signed in ${day.format(lastSignIn)}` : 'never signed in'}, email {confirmed ? 'confirmed' : 'not confirmed'}
+        Since {day.format(createdAt)}, {lastSignIn ? `last signed in ${day.format(lastSignIn)}` : 'never signed in'}, email {confirmed ? 'confirmed' : 'not confirmed'}.{' '}
+        {sessions === 0 ? 'Signed in nowhere' : `Signed in on ${sessions} ${sessions === 1 ? 'device' : 'devices'}`}
       </p>
       <div className="mt-1 -ml-3 flex flex-wrap">
         {choicesFor(user, myRole).map((kind) => (
@@ -87,7 +91,7 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
 
   const load = useCallback(async (offset: number): Promise<void> => {
     const mine = ++asked.current
-    const reply = await window.jay.admin.users({ search, filter, offset })
+    const reply = await adminApi().users({ search, filter, offset })
     // A later question was quicker.
     if (mine !== asked.current) return
     setNotice(reply.ok ? '' : reply.message)
@@ -172,7 +176,7 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
           Show {Math.min(USERS_PAGE, page.total - page.users.length)} more of {page.total}
         </Button>
       )}
-      <p className="mt-6 text-sm text-mute">You see accounts, never anyone’s work or API keys. To delete an account for good, use Authentication in the Supabase dashboard.</p>
+      <p className="mt-6 text-sm text-mute">You see accounts, never anyone’s work or API keys.</p>
     </>
   )
 }

@@ -31,9 +31,10 @@ import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } fro
 import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
 import type { Access, PlanChoice } from './plans'
+import type { OnlineEvent, OnlineSession, ServerStatus } from './online'
 import type { AdminAction, AdminEvent, AdminOverview, Standing, UserFilter, UserPage } from './admin'
 import type { CloudProviderId } from './providers'
-import type { AuthState, NamedEvent, Policy, Role, SecurityOverview } from './security'
+import type { AuthState, Entered, NamedEvent, Policy, Role, SecurityOverview } from './security'
 import type { EditRequest, InventRequest, PackageUpdate, PickedFile, RunRequest, SkillChange, SkillRun, SkillsEvent, SkillsState } from './skills'
 import type { InvestigateRequest, Problem, RecoveryNote, UltronEvent, UltronState, WindowReport } from './ultron'
 import type {
@@ -194,6 +195,8 @@ export const IPC = {
   adminOverview: 'admin:overview',
   adminUsers: 'admin:users',
   adminLog: 'admin:log',
+  adminSecurity: 'admin:security',
+  adminStatus: 'admin:status',
   adminAct: 'admin:act',
   copyState: 'copy:state',
   accountState: 'account:state',
@@ -203,11 +206,18 @@ export const IPC = {
   accountCancel: 'account:cancel',
   accountForgot: 'account:forgot',
   accountPassword: 'account:password',
+  accountConfirm: 'account:confirm',
+  accountSessions: 'account:sessions',
+  accountEndSession: 'account:end-session',
   accountSignOutAll: 'account:sign-out-all',
   authState: 'auth:state',
   authRegister: 'auth:register',
   authSignIn: 'auth:sign-in',
   authRecover: 'auth:recover',
+  authForgot: 'auth:forgot',
+  authNewPassword: 'auth:new-password',
+  authBring: 'auth:bring',
+  authCancel: 'auth:cancel',
   authSignOut: 'auth:sign-out',
   authEnding: 'auth:ending',
   authFlushed: 'auth:flushed',
@@ -472,15 +482,24 @@ export interface JayApi {
   /** The account on this computer. Until somebody is signed in, nothing else in this list answers. */
   auth: {
     state(): Promise<AuthState>
-    register(entrance: { email: string; password: string }): Promise<WorkReply<{ state: AuthState; code: string }>>
-    signIn(entrance: { email: string; password: string }): Promise<WorkReply<AuthState>>
-    recover(recovery: { email: string; code: string; password: string }): Promise<WorkReply<{ state: AuthState; code: string }>>
+    /** `online` also makes an account on JAY's server, for signing in on other computers. */
+    register(entrance: { email: string; password: string; remember: boolean; online: boolean }): Promise<WorkReply<Entered>>
+    signIn(entrance: { email: string; password: string; remember: boolean }): Promise<WorkReply<Entered>>
+    recover(recovery: { email: string; code: string; password: string; remember: boolean }): Promise<WorkReply<Entered>>
+    /** Sends an email and waits for up to 15 minutes until its link was opened on this computer. */
+    forgot(who: { email: string; remember: boolean }): Promise<WorkReply<Entered>>
+    /** After `forgot`. */
+    newPassword(password: string): Promise<WorkReply<Entered>>
+    /** This computer's old password or recovery code, after the password changed on another one. */
+    bring(old: string): Promise<WorkReply<Entered>>
+    cancel(): Promise<WorkReply<Entered>>
     /** Save first. The window starts over afterwards. */
     signOut(): Promise<void>
     /** JAY is about to sign out by itself. Save, then call `flushed`. */
     onEnding(listener: () => void): () => void
     flushed(): Promise<void>
-    changePassword(change: { password: string; next: string }): Promise<WorkReply<AuthState>>
+    /** The online password too, for whoever has one for both. `notice` says what came of that. */
+    changePassword(change: { password: string; next: string }): Promise<WorkReply<{ state: AuthState; notice: string }>>
     renewCode(password: string): Promise<WorkReply<{ state: AuthState; code: string }>>
     /** For an administrator, after the computer's key was lost. */
     prove(code: string): Promise<WorkReply<AuthState>>
@@ -500,17 +519,22 @@ export interface JayApi {
     /** Marks the alerts as read. */
     see(): Promise<WorkReply<SecurityOverview>>
   }
-  /** The user's online account at Supabase. The window sends a password but never gets a sign-in back. */
+  /** The user's online account. The window sends a password but never gets a sign-in back. */
   account: {
     state(): Promise<WorkReply<AccountState>>
-    /** The services that are switched on. Asks Supabase. */
+    /** The services that are switched on. Asks the server. */
     logins(): Promise<WorkReply<LoginId[]>>
     signIn(credentials: Credentials): Promise<WorkReply<AccountState>>
     /** Opens the user's browser and waits for up to five minutes. */
     signInWith(login: LoginId): Promise<WorkReply<AccountState>>
     /** Sends an email and waits for up to 15 minutes until its link was opened on this computer. */
     forgot(email: string): Promise<WorkReply<AccountState>>
-    setPassword(password: string): Promise<WorkReply<AccountState>>
+    /** Without the old one only right after `forgot`. */
+    setPassword(change: { password: string; next: string }): Promise<WorkReply<AccountState>>
+    /** Like `forgot`, to show that the address is theirs. */
+    confirm(): Promise<WorkReply<AccountState>>
+    sessions(): Promise<WorkReply<OnlineSession[]>>
+    endSession(id: string): Promise<WorkReply<OnlineSession[]>>
     signOutEverywhere(): Promise<WorkReply<AccountState>>
     cancel(): Promise<void>
     signOut(): Promise<WorkReply<AccountState>>
@@ -528,6 +552,9 @@ export interface JayApi {
     users(question: { search: string; filter: UserFilter; offset: number }): Promise<WorkReply<UserPage>>
     /** Older than this one. Null starts with the newest. */
     log(before: number | null): Promise<WorkReply<AdminEvent[]>>
+    /** Sign-ins of all accounts, and what went wrong with them. */
+    security(before: number | null): Promise<WorkReply<OnlineEvent[]>>
+    status(): Promise<WorkReply<ServerStatus>>
     act(request: { action: AdminAction; password: string }): Promise<WorkReply<AdminOverview>>
   }
   /** What the user's plan includes. */

@@ -57,7 +57,7 @@ function WaysOut(): React.JSX.Element {
         {localOnly ? 'Blocked.' : account === null || account === undefined ? 'Off. You aren’t signed in.' : cloudCopy.auto ? 'On. Goes to JAY’s Supabase project by itself.' : 'Only when you press Sync now.'}
       </Way>
       <Way name="Online account" tab="plans">
-        {localOnly ? 'Blocked.' : account === null || account === undefined ? 'You have none here, or aren’t signed in.' : 'Supabase stores your email address and the plan you picked. JAY asks it once an hour what JAY’s administrator decided about your plan. Administrators see your email, plan and last sign-in, never your work.'}
+        {localOnly ? 'Blocked.' : account === null || account === undefined ? 'You have none here, or aren’t signed in.' : 'JAY’s server, which runs at Supabase, stores your email address, an Argon2id hash of your password, the plan you picked, where you’re signed in, and when. Of network addresses it keeps the first half, for 180 days. JAY asks it once an hour what JAY’s administrator decided about your plan. Administrators see your email, plan and last sign-in, never your work.'}
       </Way>
       <Way name="Local AI and speech" tab={away[0] === 'Whisper' ? 'voice' : 'local'}>
         {away.length === 0 ? 'Runs on this computer.' : localOnly ? `${listFormat.format(away)} on another computer: blocked.` : `${listFormat.format(away)} runs on another computer, which gets what you say to it.`}

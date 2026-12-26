@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { LOGIN_IDS, LOGINS } from '@shared/account'
-import { PASSWORD_LENGTH } from '@shared/cloudCopy'
+import { PASSWORD, passwordProblem } from '@shared/security'
 import { Button } from '@/components/Button'
 import { useAccount } from '@/stores/account'
 import { useSystem } from '@/stores/system'
 import { useUi } from '@/stores/ui'
+import { PasswordField } from '../security/PasswordField'
+import { RecoveryCode } from '../security/RecoveryCode'
+import { Devices } from './Devices'
 
 export function AccountNotice(): React.JSX.Element | null {
   const notice = useAccount((state) => state.notice)
@@ -65,11 +68,7 @@ export function SignIn(): React.JSX.Element {
           Email
           <input type="email" autoComplete="off" value={email} maxLength={254} onChange={(event) => setEmail(event.target.value)} className="field mt-1.5 select-text" />
         </label>
-        <label className="block">
-          Password
-          <input type="password" autoComplete="off" value={password} maxLength={PASSWORD_LENGTH.max} onChange={(event) => setPassword(event.target.value)} className="field mt-1.5" />
-          <span className="mt-1.5 block text-sm text-mute">At least {PASSWORD_LENGTH.min} characters, for JAY only. JAY doesn’t store it.</span>
-        </label>
+        <PasswordField label="Password" value={password} onChange={setPassword} hint={`At least ${PASSWORD.min} characters. The server keeps only a hash of it.`} />
         <div className="flex flex-wrap gap-2">
           <Button primary type="submit" disabled={!filled || busy !== null}>
             {busy === 'email' ? 'One moment' : 'Sign in'}
@@ -87,10 +86,11 @@ export function SignIn(): React.JSX.Element {
 }
 
 /** Also for whoever forgot the old one and came in through the email. */
-function NewOnlinePassword({ isDue }: { isDue: boolean }): React.JSX.Element {
+function NewOnlinePassword({ isDue, email }: { isDue: boolean; email: string }): React.JSX.Element {
   const { busy, setPassword } = useAccount()
   const [open, setOpen] = useState(false)
-  const [password, setDraft] = useState('')
+  const [old, setOld] = useState('')
+  const [next, setNext] = useState('')
   const [done, setDone] = useState(false)
   if (!open && !isDue) {
     return (
@@ -102,24 +102,24 @@ function NewOnlinePassword({ isDue }: { isDue: boolean }): React.JSX.Element {
       </div>
     )
   }
+  const problem = passwordProblem(next, email)
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        void setPassword(password).then((ok) => {
+        void setPassword({ password: old, next }).then((ok) => {
+          setOld('')
           if (!ok) return
-          setDraft('')
+          setNext('')
           setOpen(false)
           setDone(true)
         })
       }}
-      className="flex flex-wrap items-end gap-2"
+      className="space-y-3"
     >
-      <label className="min-w-52 flex-1">
-        New online password
-        <input type="password" autoComplete="off" value={password} minLength={PASSWORD_LENGTH.min} maxLength={PASSWORD_LENGTH.max} onChange={(event) => setDraft(event.target.value)} className="field mt-1.5" />
-      </label>
-      <Button primary type="submit" disabled={busy !== null || password.length < PASSWORD_LENGTH.min}>
+      {!isDue && <PasswordField label="Online password now" value={old} onChange={setOld} />}
+      <PasswordField label="New online password" value={next} onChange={setNext} hint={(next !== '' && problem) || `At least ${PASSWORD.min} characters. Your other devices are signed out.`} />
+      <Button primary type="submit" disabled={busy !== null || problem !== null || (!isDue && old === '')}>
         Save
       </Button>
     </form>
@@ -128,14 +128,22 @@ function NewOnlinePassword({ isDue }: { isDue: boolean }): React.JSX.Element {
 
 /** Who is signed in, or the way in. */
 export function AccountPanel(): React.JSX.Element | null {
-  const { state, busy, load, signOut, signOutEverywhere } = useAccount()
+  const { state, busy, load, signOut, signOutEverywhere, confirm, cancel, forgetCode } = useAccount()
   useEffect(() => void load(), [load])
   if (!state) return null
+  if (state.recovery) {
+    return (
+      <>
+        <h4 className="mb-3 font-medium">Save the recovery code of your online account</h4>
+        <RecoveryCode code={state.recovery} scope="online" onDone={forgetCode} />
+      </>
+    )
+  }
   return (
     <div className="space-y-4">
       {state.email === null ? (
         <>
-          <p>An online account is for JAY Professional and for the cloud copy. Everything in Community works without one. It is separate from the account you open JAY with, and has its own password.</p>
+          <p>An online account opens JAY on your other computers too, and is for JAY Professional and the cloud copy. Everything in Community works without one. Here it has a password of its own, separate from the one you open JAY with on this computer.</p>
           <SignIn />
         </>
       ) : (
@@ -145,14 +153,44 @@ export function AccountPanel(): React.JSX.Element | null {
               Signed in online{state.email && <> as <span className="select-text">{state.email}</span></>}.
             </p>
             <Button disabled={busy !== null} onClick={() => void signOut()}>
-              Sign out
+              Sign out online
             </Button>
           </div>
-          <NewOnlinePassword isDue={state.mustSetPassword} />
-          <button type="button" disabled={busy !== null} onClick={() => void signOutEverywhere()} className="text-sm text-cyan underline underline-offset-3">
-            Sign out on all computers
-          </button>
-          <p className="mt-1! text-sm text-mute">Another computer that is syncing right now can go on for up to an hour.</p>
+          {busy === 'confirm' ? (
+            <div role="status" className="space-y-3">
+              <p>A link is on its way to {state.email}. Open it on this computer.</p>
+              <Button onClick={cancel}>Cancel</Button>
+            </div>
+          ) : (
+            !state.confirmed && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-mute">Nobody has checked yet that this email is yours. Confirm it, so that a link can help if you ever forget your password.</p>
+                <Button disabled={busy !== null} onClick={() => void confirm()}>
+                  Confirm by email
+                </Button>
+              </div>
+            )
+          )}
+          {state.linked && !state.mustSetPassword ? (
+            <p className="text-sm text-mute">
+              One password opens this account and your work here. You change it under{' '}
+              <button type="button" onClick={() => useUi.getState().openSettings('security')} className="text-cyan underline underline-offset-3">
+                Security
+              </button>
+              .
+            </p>
+          ) : (
+            <NewOnlinePassword isDue={state.mustSetPassword} email={state.email} />
+          )}
+          <details>
+            <summary className="cursor-pointer text-sm text-cyan">Where you’re signed in</summary>
+            <div className="mt-3 space-y-3">
+              <Devices load={window.jay.account.sessions} end={window.jay.account.endSession} />
+              <Button disabled={busy !== null} onClick={() => void signOutEverywhere()}>
+                Sign out on all devices
+              </Button>
+            </div>
+          </details>
           <p className="text-sm text-mute">
             Your work stays on this computer. To have it on your others too, switch on the{' '}
             <button type="button" onClick={() => useUi.getState().openSettings('copy')} className="text-cyan underline underline-offset-3">

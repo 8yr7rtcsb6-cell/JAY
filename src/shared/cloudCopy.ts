@@ -1,7 +1,7 @@
 import type { Folder } from './library'
 import type { CollectionName, Library } from './types'
 
-/** Which part of the library also goes to the user's Supabase account, and whether by itself. */
+/** Which part of the library also goes to the user's online account, and whether by itself. */
 export interface CloudCopySettings {
   auto: boolean
   kinds: CollectionName[]
@@ -19,8 +19,11 @@ export interface Credentials {
   password: string
   /** Makes a new account. */
   create: boolean
+  /** Stay signed in for up to 30 quiet days. Yes unless it says otherwise. */
+  remember?: boolean
+  /** For a new account: a code made on this computer, so that one code opens both. */
+  recovery?: string
 }
-export const PASSWORD_LENGTH = { min: 8, max: 72 }
 
 /** What came from other computers, for the window to show. */
 export interface CloudCopyResult {

@@ -10,9 +10,15 @@ import { newAccountId, type Account, type Registry } from './registry'
 import { hasOldWork, moveOldWork } from './safe'
 import { createSeal, type Seal } from './seal'
 
+/** Without the first page around it, see `account/portal.ts`. */
+export type LocalState = Omit<AuthState, 'door'>
+
 /** A reason the user should read. */
 export class AuthError extends Error {
   override readonly name = 'AuthError'
+  constructor(message: string, /** The password or code was wrong, and nothing else. */ readonly isWrong = false) {
+    super(message)
+  }
 }
 
 const MOST_ACCOUNTS = 20
@@ -59,22 +65,25 @@ interface Dependencies {
 }
 
 export interface NewCode {
-  state: AuthState
+  state: LocalState
   /** Shown once and stored nowhere. */
   code: string
 }
 
 export interface Auth {
-  state: () => Promise<AuthState>
-  register: (input: { email: string; password: string }) => Promise<NewCode>
-  signIn: (input: { email: string; password: string }) => Promise<AuthState>
-  recover: (input: { email: string; code: string; password: string }) => Promise<NewCode>
+  state: () => Promise<LocalState>
+  /** Only for the main process, never for the window: whether this computer knows the email. */
+  has: (email: string) => boolean
+  /** With `code`, that becomes the recovery code. It has to be one of `newRecoveryCode`. */
+  register: (input: { email: string; password: string; code?: string }) => Promise<NewCode>
+  signIn: (input: { email: string; password: string }) => Promise<LocalState>
+  recover: (input: { email: string; code: string; password: string; next?: string }) => Promise<NewCode>
   signOut: () => Promise<void>
   /** Ends the session when it has lasted long enough. `idleSeconds` is how long nobody touched the computer. */
   tick: (idleSeconds: number) => Promise<void>
-  changePassword: (input: { password: string; next: string }) => Promise<AuthState>
-  renewCode: (password: string) => Promise<NewCode>
-  prove: (code: string) => Promise<AuthState>
+  changePassword: (input: { password: string; next: string }) => Promise<LocalState>
+  renewCode: (password: string, code?: string) => Promise<NewCode>
+  prove: (code: string) => Promise<LocalState>
   activity: () => NamedEvent[]
   /** Deletes the account of whoever is signed in, with everything in it. False when they said no. */
   deleteMine: (password: string) => Promise<boolean>
@@ -132,7 +141,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
   if (device.lost) log.add('key-lost')
   else for (const account of registry.all()) if (registry.isAltered(account)) log.add('altered', { account: account.id })
 
-  const state = async (): Promise<AuthState> => {
+  const state = async (): Promise<LocalState> => {
     const account = session && registry.get(session.account)
     const accounts = registry.all()
     return {
@@ -166,7 +175,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
     }
     log.add(wrong, { account: account?.id ?? null })
     if (count === FREE_TRIES) log.add('locked-out', { account: account?.id ?? null })
-    throw new AuthError(pause ? `${message} Wait ${waitText(pause)} before the next try.` : message)
+    throw new AuthError(pause ? `${message} Wait ${waitText(pause)} before the next try.` : message, true)
   }
 
   const start = async (account: Account, key: Buffer): Promise<void> => {
@@ -255,8 +264,9 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
 
   return {
     state,
+    has: (email) => registry.find(email) !== null,
 
-    register: ({ email, password }) =>
+    register: ({ email, password, code = newRecoveryCode() }) =>
       inTurn(async () => {
         if (session) throw new AuthError('Sign out first.')
         const { first, mayRegister } = await state()
@@ -267,7 +277,6 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
         if (registry.find(address)) throw new AuthError('There is already an account with this email here. Sign in instead.')
         const id = newAccountId()
         const key = newKey()
-        const code = newRecoveryCode()
         const secrets = { hash: await keys.hash(password), locks: { password: await keys.lockWithPassword(key, id, password), recovery: keys.lockWithCode(key, id, code) } }
         const account = await registry.add(address, first ? 'admin' : 'user', secrets, id, now())
         log.add('created', { account: id })
@@ -298,7 +307,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
         return state()
       }),
 
-    recover: ({ email, code, password }) =>
+    recover: ({ email, code, password, next = newRecoveryCode() }) =>
       inTurn(async () => {
         if (session) throw new AuthError('Sign out first.')
         checkNew(password, email)
@@ -310,7 +319,6 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
         )
         if (!account) throw new AuthError(WRONG)
         // A used code is worthless afterwards.
-        const next = newRecoveryCode()
         const { id } = account
         const known = await signedIn(account, email)
         const fresh = await registry.change(id, { hash: await keys.hash(password), locks: { password: await keys.lockWithPassword(key, id, password), recovery: keys.lockWithCode(key, id, next) } })
@@ -343,11 +351,10 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
         log.add('password-changed', { account: account.id })
         return state()
       }),
-    renewCode: (password) =>
+    renewCode: (password, code = newRecoveryCode()) =>
       inTurn(async () => {
         const { session: own, account } = mine()
         await confirm(account, password)
-        const code = newRecoveryCode()
         await registry.change(account.id, { locks: { ...account.locks, recovery: keys.lockWithCode(own.key, account.id, code) } })
         log.add('code-renewed', { account: account.id })
         return { state: await state(), code }

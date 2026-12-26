@@ -103,7 +103,8 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
   }
 
   async function originOf(request: Request): Promise<Origin> {
-    const ip = (request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0] ?? '').trim().slice(0, 45)
+    // Cloudflare writes the first and refuses a visitor who does. Of the other, only the last entry isn't the visitor's own.
+    const ip = (request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for')?.split(',').at(-1) ?? '').trim().slice(0, 45)
     const claimed = (request.headers.get('x-jay-client') ?? '').trim().slice(0, 45)
     const key = request.headers.get('x-jay-gateway')
     const device = (request.headers.get('x-jay-device') ?? '').replace(/[^\w .,()-]/g, '').slice(0, 80)

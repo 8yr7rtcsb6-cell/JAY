@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { WorkReply } from '@shared/engineering'
-import type { AuthState } from '@shared/security'
+import type { AuthState, Entered } from '@shared/security'
 import { flushPersist } from '@/lib/persist'
 
 interface AuthStore {
@@ -8,12 +8,20 @@ interface AuthStore {
   state: AuthState | null
   /** A recovery code to show once. It is nowhere else. */
   code: string | null
+  /** What that code opens. */
+  scope: Entered['scope']
   notice: string
   busy: boolean
+  /** Until the link in an email was opened. */
+  isWaiting: boolean
   load: () => Promise<void>
-  register: (email: string, password: string) => Promise<void>
-  signIn: (email: string, password: string) => Promise<void>
-  recover: (email: string, code: string, password: string) => Promise<void>
+  register: (input: { email: string; password: string; remember: boolean; online: boolean }) => Promise<void>
+  signIn: (input: { email: string; password: string; remember: boolean }) => Promise<void>
+  recover: (input: { email: string; code: string; password: string; remember: boolean }) => Promise<void>
+  forgot: (input: { email: string; remember: boolean }) => Promise<void>
+  newPassword: (password: string) => Promise<void>
+  bring: (old: string) => Promise<void>
+  cancel: () => Promise<void>
   prove: (code: string) => Promise<void>
   signOut: () => Promise<void>
   forgetCode: () => void
@@ -34,21 +42,38 @@ export const useAuth = create<AuthStore>()((set, get) => {
       set({ busy: false })
     }
   }
+  const enter = (work: () => Promise<WorkReply<Entered>>): Promise<void> => ask(work, ({ state, code, scope, notice }) => ({ state, code, scope, notice }))
   return {
     state: null,
     code: null,
+    scope: 'here',
     notice: '',
     busy: false,
+    isWaiting: false,
     load: async () => set({ state: await window.jay.auth.state() }),
-    register: (email, password) => ask(() => window.jay.auth.register({ email, password }), ({ state, code }) => ({ state, code })),
-    signIn: (email, password) => ask(() => window.jay.auth.signIn({ email, password }), (state) => ({ state })),
-    recover: (email, code, password) => ask(() => window.jay.auth.recover({ email, code, password }), (value) => ({ state: value.state, code: value.code })),
+    register: (input) => enter(() => window.jay.auth.register(input)),
+    signIn: (input) => enter(() => window.jay.auth.signIn(input)),
+    recover: (input) => enter(() => window.jay.auth.recover(input)),
+    // Not `busy`, or nobody could cancel it.
+    forgot: async (input) => {
+      if (get().busy || get().isWaiting) return
+      set({ isWaiting: true, notice: '' })
+      const reply = await window.jay.auth.forgot(input).catch(() => null)
+      if (!get().isWaiting) return
+      set({ isWaiting: false, ...(!reply ? { notice: 'That didn’t work. Restart JAY, then try again.' } : reply.ok ? { state: reply.value.state } : { notice: reply.message }) })
+    },
+    newPassword: (password) => enter(() => window.jay.auth.newPassword(password)),
+    bring: (old) => enter(() => window.jay.auth.bring(old)),
+    cancel: async () => {
+      set({ isWaiting: false })
+      await enter(window.jay.auth.cancel)
+    },
     prove: (code) => ask(() => window.jay.auth.prove(code), (state) => ({ state })),
     signOut: async () => {
       await flushPersist()
       await window.jay.auth.signOut()
     },
-    forgetCode: () => set({ code: null }),
+    forgetCode: () => set({ code: null, notice: '' }),
     clear: () => set({ notice: '' })
   }
 })

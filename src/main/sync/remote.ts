@@ -1,19 +1,23 @@
 import { LOGIN_IDS, type LoginId } from '@shared/account'
-import { LOCAL_ONLY } from '@shared/endpoint'
 import type { Credentials } from '@shared/cloudCopy'
+import { LOCAL_ONLY } from '@shared/endpoint'
+import { NO_ANSWER, ODD_ANSWER, readAnswer, readSessions, type OnlineSession } from '@shared/online'
 import { readChoice, type PlanChoice } from '@shared/plans'
 import type { Vault } from '../cloud/vault'
 import { isRecord } from '../services/guards'
 
 const TIMEOUT_MS = 20_000
-/** A new pass is fetched this long before the old one runs out. */
-const EARLY_MS = 60_000
-const PAGE = 200
 const SESSION = 'cloud-copy'
 
 /** A reason the user should read. */
 export class CloudCopyError extends Error {
   override readonly name = 'CloudCopyError'
+  /** The server's own word for it, when it was the server that said no. */
+  readonly code: string | null
+  constructor(message: string, { code = null, ...options }: ErrorOptions & { code?: string | null } = {}) {
+    super(message, options)
+    this.code = code
+  }
 }
 
 export interface RemoteItem {
@@ -42,200 +46,174 @@ export interface PushAnswer {
 /** The plan someone picked, as their account remembers it. */
 type Known = Pick<PlanChoice, 'plan' | 'billing' | 'at'>
 
+/** What comes with a sign-in. */
+export interface Arrival {
+  known: Known | null
+  /** Shown once and stored nowhere. Only for a new account, or after the old code was used. */
+  recovery: string | null
+}
+export interface OnlineAccount {
+  id: string
+  email: string
+  /** They showed that the address is theirs. */
+  confirmed: boolean
+  /** Whether it stays after JAY is closed. */
+  remember: boolean
+}
+
 export interface Remote {
-  account: () => Promise<{ id: string; email: string } | null>
-  /** Both answer with the plan the account remembers, or null. */
-  signIn: (credentials: Credentials) => Promise<Known | null>
-  exchange: (code: string, verifier: string) => Promise<Known | null>
+  account: () => Promise<OnlineAccount | null>
+  signIn: (credentials: Credentials) => Promise<Arrival>
+  /** Uses the recovery code up. `next` is the one that counts from now on. */
+  recover: (input: { email: string; code: string; password: string; next: string; remember: boolean }) => Promise<Arrival>
+  /** After Google, Apple or a link in an email. For someone who is signed in, it confirms their address. */
+  exchange: (code: string, verifier: string, options: { forgot: boolean; remember: boolean }) => Promise<Arrival>
   /** Which services the project lets people sign in with. */
   logins: () => Promise<LoginId[]>
   loginAddress: (login: LoginId, back: string, challenge: string) => string
   saveChoice: (choice: Known) => Promise<void>
-  /** Asks Supabase for the email with the link that signs in without the password. */
-  sendReset: (email: string, back: string, challenge: string) => Promise<void>
-  setPassword: (password: string) => Promise<void>
+  /** Asks for the email with the link that signs in without the password. */
+  sendLink: (email: string, back: string, challenge: string) => Promise<void>
+  /** Without the old one only right after a link in an email. */
+  setPassword: (change: { password: string; next: string }) => Promise<void>
+  sessions: () => Promise<OnlineSession[]>
+  endSession: (id: string) => Promise<void>
   /** Ends every sign-in of this account, also on other computers. */
   signOutEverywhere: () => Promise<void>
-  /** Forgets the sign-in here, and at Supabase when it can be reached. */
+  /** Forgets the sign-in here, and on the server when it can be reached. */
   signOut: () => Promise<void>
+  /** The sign-in itself, to carry it from the entrance into the account's own safe. */
+  hand: () => Promise<string | null>
+  take: (session: string) => Promise<void>
   /** What changed after this revision, oldest first. An empty list means that was all. */
   pull: (after: number) => Promise<RemoteItem[]>
   push: (items: OutgoingItem[]) => Promise<PushAnswer[]>
   erase: () => Promise<void>
-  /** What the account may do, as the database says. */
+  /** What the account may do, as the server says. */
   access: () => Promise<unknown>
   administer: (action: string, input: object) => Promise<unknown>
   claim: (code: string) => Promise<unknown>
-  /** Enters the password once more. The database only lets administrators change something right after that. */
+  /** Enters the password once more. The server only lets administrators change something right after that. */
   prove: (password: string) => Promise<void>
 }
 
-interface Session {
-  id: string
-  email: string
-  refresh: string
+interface Session extends OnlineAccount {
+  /** Opens the account until the server ends it. The server keeps only its fingerprint. */
+  token: string
 }
-
-/** Supabase's own codes, in words people can act on. */
-const REASONS: Record<string, string> = {
-  JY001: 'JAY’s administrator suspended this account, so nothing new goes to its cloud copy. You can still get, export and delete what is there.',
-  invalid_credentials: 'That email and password don’t match an account. Check both, or create an account.',
-  email_not_confirmed: 'This account isn’t confirmed yet. Click the link in the email from Supabase, then sign in.',
-  user_already_exists: 'There is already an account with this email. Sign in instead.',
-  email_exists: 'There is already an account with this email. Sign in instead.',
-  weak_password: 'That password is too easy to guess. Use a longer one.',
-  same_password: 'That is the password you have now.',
-  reauthentication_needed: 'Supabase wants a fresh sign-in for this. Sign out, sign in, then try again.',
-  signup_disabled: 'This Supabase project doesn’t take new accounts.',
-  email_address_invalid: 'Supabase doesn’t accept this email address.',
-  email_address_not_authorized: 'Supabase only sends mail to members of the project’s team until you set up your own mail server there.',
-  over_email_send_rate_limit: 'Supabase sent too many emails in a short time. Try again in an hour.',
-  over_request_rate_limit: 'Too many tries in a short time. Wait a few minutes.'
-}
+const SYSTEMS: Record<string, string> = { win32: 'Windows', darwin: 'a Mac', linux: 'Linux' }
 
 interface Options {
-  project: { url: string; key: string }
-  vault: Vault
+  /** `service` is where JAY's own server is. */
+  project: { url: string; key: string; service: string }
+  vault: Pick<Vault, 'get' | 'set' | 'remove'>
   mayConnect: () => boolean
-  now?: () => number
 }
 
-export function createRemote({ project, vault, mayConnect, now = Date.now }: Options): Remote {
-  let pass: { token: string; until: number } | null = null
+/** For the entrance, where no account is open yet: it is gone with the program. */
+export function createPocket(): Pick<Vault, 'get' | 'set' | 'remove'> {
+  const kept = new Map<string, string>()
+  return { get: async (id) => kept.get(id) ?? null, set: async (id, secret) => void kept.set(id, secret), remove: async (id) => void kept.delete(id) }
+}
 
-  const call = async (path: string, { method = 'POST', body, token }: { method?: string; body?: unknown; token?: string } = {}): Promise<unknown> => {
-    if (!mayConnect()) throw new CloudCopyError(LOCAL_ONLY)
-    let response: Response
-    try {
-      response = await fetch(`${project.url}${path}`, {
-        method,
-        headers: { apikey: project.key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        // A redirect could carry the sign-in to another server.
-        redirect: 'error'
-      })
-    } catch (error) {
-      throw new CloudCopyError('Couldn’t reach Supabase. Check your internet connection. A free project also pauses after a week without use; you can wake it in the Supabase dashboard.', { cause: error })
-    }
-    const text = await response.text()
-    let answer: unknown = null
-    try {
-      answer = text ? JSON.parse(text) : null
-    } catch {
-      // Not JSON, usually a proxy's error page. The status says enough.
-    }
-    if (response.ok) return answer
-    const code = isRecord(answer) ? String(answer['error_code'] ?? answer['code'] ?? '') : ''
-    if (REASONS[code]) throw new CloudCopyError(REASONS[code])
-    if (path.startsWith('/auth/v1/token?grant_type=refresh_token') && response.status < 500) {
-      pass = null
-      await vault.remove(SESSION)
-      throw new CloudCopyError('Your sign-in ended. Sign in again.')
-    }
-    // 42P01 and PGRST2xx: the table or the function isn't there.
-    if (/^(42P01|PGRST2)/.test(code)) throw new CloudCopyError('The database in this Supabase project isn’t set up for JAY.')
-    throw new CloudCopyError(`Supabase answered with HTTP ${response.status}. Try again in a moment.`)
-  }
-
+export function createRemote({ project, vault, mayConnect }: Options): Remote {
   const session = async (): Promise<Session | null> => {
     const saved = await vault.get(SESSION).catch(() => {
       throw new CloudCopyError('Your computer wouldn’t unlock the sign-in. Unlock your keychain, or sign in again.')
     })
-    return saved ? (JSON.parse(saved) as Session) : null
+    if (!saved) return null
+    const read: unknown = JSON.parse(saved)
+    // Before version 0.2 it was a pass of another kind, which opens nothing any more.
+    return isRecord(read) && typeof read['token'] === 'string' ? { token: read['token'], id: String(read['id']), email: String(read['email']), confirmed: read['confirmed'] === true, remember: read['remember'] !== false } : null
   }
 
-  /** Users can write this part of their account themselves, so it may only ever hold wishes. */
-  const known = (answer: unknown): Known | null => {
-    const user = isRecord(answer) ? answer['user'] : null
-    const own = isRecord(user) ? user['user_metadata'] : null
-    return isRecord(own) ? readChoice(own['jay_plan']) : null
-  }
-  const enter = async (answer: unknown): Promise<Known | null> => {
-    await keep(answer)
-    return known(answer)
-  }
-
-  /** Every use of a refresh token replaces it, so the new one is stored before anything else. */
-  const keep = async (answer: unknown): Promise<string> => {
-    const user = isRecord(answer) && isRecord(answer['user']) ? answer['user'] : null
-    if (!isRecord(answer) || !user || typeof answer['access_token'] !== 'string' || typeof answer['refresh_token'] !== 'string' || typeof user['id'] !== 'string') {
-      throw new CloudCopyError('Supabase answered with something JAY doesn’t understand.')
+  const ask = async (address: string, options: RequestInit): Promise<Response> => {
+    if (!mayConnect()) throw new CloudCopyError(LOCAL_ONLY)
+    try {
+      // A redirect could carry the sign-in to another server.
+      return await fetch(address, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' })
+    } catch (error) {
+      throw new CloudCopyError(NO_ANSWER, { cause: error, code: 'away' })
     }
-    await vault.set(SESSION, JSON.stringify({ id: user['id'], email: String(user['email'] ?? ''), refresh: answer['refresh_token'] } satisfies Session))
-    pass = { token: answer['access_token'], until: now() + Number(answer['expires_in'] ?? 3600) * 1000 }
-    return pass.token
   }
-
-  /** One change of the sign-in at a time, or an old one could take the place of a new one. */
-  let turn: Promise<unknown> = Promise.resolve()
-  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
-    const next = turn.then(run)
-    turn = next.catch(() => undefined)
-    return next
+  const call = async (route: string, input: object = {}, as: Session | null = null): Promise<unknown> => {
+    const response = await ask(`${project.service}/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-jay-device': `JAY on ${SYSTEMS[process.platform] ?? 'a computer'}`, ...(as ? { Authorization: `Bearer ${as.token}` } : {}) },
+      body: JSON.stringify(input)
+    })
+    const answer = readAnswer(await response.json().catch(() => null))
+    if (answer.ok) return answer.value
+    // Not JAY's server but something in front of it, usually while it restarts.
+    if (answer.code === 'odd' && !response.ok) throw new CloudCopyError(`JAY’s server answered with HTTP ${response.status}. Try again in a moment.`, { code: 'away' })
+    // Signing out and in again meanwhile leaves another one here, which still counts.
+    if (answer.code === 'session' && as && (await session())?.token === as.token) await vault.remove(SESSION)
+    throw new CloudCopyError(answer.message, { code: answer.code })
   }
-  const token = (): Promise<string> => inTurn(freshPass)
-  const freshPass = async (): Promise<string> => {
-    if (pass && pass.until - EARLY_MS > now()) return pass.token
+  const own = async (route: string, input: object = {}): Promise<unknown> => {
     const saved = await session()
     if (!saved) throw new CloudCopyError('Sign in first.')
-    return keep(await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: saved.refresh } }))
+    return call(route, input, saved)
   }
 
+  const enter = async (answer: unknown, remember: boolean): Promise<Arrival> => {
+    const account = isRecord(answer) ? answer['account'] : null
+    if (!isRecord(answer) || !isRecord(account) || typeof answer['token'] !== 'string' || typeof account['id'] !== 'string' || typeof account['email'] !== 'string') throw new CloudCopyError(ODD_ANSWER)
+    await vault.set(SESSION, JSON.stringify({ token: answer['token'], id: account['id'], email: account['email'], confirmed: account['confirmed'] === true, remember } satisfies Session))
+    // Users write this part of their account themselves, so it only ever holds wishes.
+    return { known: readChoice(answer['choice']), recovery: typeof answer['recovery'] === 'string' ? answer['recovery'] : null }
+  }
   const listOf = (answer: unknown): Record<string, unknown>[] => {
-    if (!Array.isArray(answer) || !answer.every(isRecord)) throw new CloudCopyError('Supabase answered with something JAY doesn’t understand.')
+    if (!Array.isArray(answer) || !answer.every(isRecord)) throw new CloudCopyError(ODD_ANSWER)
     return answer
   }
 
   return {
     account: async () => {
       const saved = await session()
-      return saved && { id: saved.id, email: saved.email }
+      return saved && { id: saved.id, email: saved.email, confirmed: saved.confirmed, remember: saved.remember }
     },
 
-    async signIn({ email, password, create }) {
-      if (!create) return enter(await call('/auth/v1/token?grant_type=password', { body: { email, password } }))
-      const answer = await call('/auth/v1/signup', { body: { email, password } })
-      if (isRecord(answer) && 'access_token' in answer) return enter(answer)
-      // Supabase doesn't say outright that an account exists, but such an answer has no identities.
-      if (isRecord(answer) && Array.isArray(answer['identities']) && answer['identities'].length === 0) throw new CloudCopyError(REASONS['user_already_exists'])
-      throw new CloudCopyError('Your account is made. Supabase sent you an email: click the link in it, then sign in here. The page it opens may stay empty, and that’s fine.')
+    signIn: async ({ email, password, create, remember = true, recovery }) =>
+      enter(await call(create ? 'register' : 'sign-in', { email, password, remember, ...(recovery ? { recovery } : {}) }), remember),
+    recover: async (input) => enter(await call('recover', input), input.remember),
+    async exchange(code, verifier, { forgot, remember }) {
+      const saved = await session()
+      const answer = await call('email/finish', { code, verifier, forgot, remember }, saved)
+      if (!isRecord(answer) || answer['confirmed'] !== true) return enter(answer, remember)
+      if (saved) await vault.set(SESSION, JSON.stringify({ ...saved, confirmed: true }))
+      return { known: null, recovery: null }
     },
-
-    exchange: async (code, verifier) => enter(await call('/auth/v1/token?grant_type=pkce', { body: { auth_code: code, code_verifier: verifier } })),
 
     async logins() {
-      const answer = await call('/auth/v1/settings', { method: 'GET' })
+      const response = await ask(`${project.url}/auth/v1/settings`, { headers: { apikey: project.key } })
+      const answer: unknown = await response.json().catch(() => null)
       const on = isRecord(answer) && isRecord(answer['external']) ? answer['external'] : {}
       return LOGIN_IDS.filter((id) => on[id] === true)
     },
-
     loginAddress: (login, back, challenge) =>
       `${project.url}/auth/v1/authorize?${new URLSearchParams({ provider: login, redirect_to: back, code_challenge: challenge, code_challenge_method: 's256' })}`,
 
-    saveChoice: async (choice) => void (await call('/auth/v1/user', { method: 'PUT', body: { data: { jay_plan: choice } }, token: await token() })),
-
-    sendReset: async (email, back, challenge) =>
-      void (await call(`/auth/v1/recover?${new URLSearchParams({ redirect_to: back })}`, { body: { email, code_challenge: challenge, code_challenge_method: 's256' } })),
-
-    setPassword: async (password) => void (await call('/auth/v1/user', { method: 'PUT', body: { password }, token: await token() })),
+    saveChoice: async (choice) => void (await own('choice', choice)),
+    sendLink: async (email, back, challenge) => void (await call('email/start', { email, back, challenge })),
+    setPassword: async (change) => void (await own('password', change)),
+    sessions: async () => readSessions(await own('sessions')),
+    endSession: async (id) => void (await own('session/end', { id })),
 
     async signOutEverywhere() {
-      await call('/auth/v1/logout?scope=global', { token: await token() })
-      pass = null
+      await own('sign-out-all')
       await vault.remove(SESSION)
     },
-
     async signOut() {
-      const held = pass
-      pass = null
+      const saved = await session().catch(() => null)
       await vault.remove(SESSION)
-      if (held && mayConnect()) await call('/auth/v1/logout?scope=local', { token: held.token }).catch(() => undefined)
+      if (saved && mayConnect()) await call('sign-out', {}, saved).catch(() => undefined)
     },
+    hand: () => vault.get(SESSION),
+    take: (saved) => vault.set(SESSION, saved),
 
     async pull(after) {
-      const rows = listOf(await call(`/rest/v1/library_items?select=kind,id,revision,folder,data&revision=gt.${after}&order=revision&limit=${PAGE}`, { method: 'GET', token: await token() }))
-      return rows.map((row) => ({
+      return listOf(await own('copy/pull', { after })).map((row) => ({
         kind: String(row['kind']),
         id: String(row['id']),
         revision: Number(row['revision']),
@@ -243,29 +221,20 @@ export function createRemote({ project, vault, mayConnect, now = Date.now }: Opt
         data: row['data'] ?? null
       }))
     },
+    push: async (items) =>
+      listOf(await own('copy/push', { items })).map((row) => ({ kind: String(row['kind']), id: String(row['id']), revision: Number(row['revision']), accepted: row['accepted'] === true })),
+    erase: async () => void (await own('copy/erase')),
 
-    async push(items) {
-      const rows = listOf(await call('/rest/v1/rpc/push_library_items', { body: { items }, token: await token() }))
-      return rows.map((row) => ({ kind: String(row['kind']), id: String(row['id']), revision: Number(row['revision']), accepted: row['accepted'] === true }))
+    async access() {
+      const answer = await own('me')
+      const saved = await session()
+      const account = isRecord(answer) && isRecord(answer['account']) ? answer['account'] : {}
+      // Confirmed on another device, perhaps.
+      if (saved && saved.id === account['id'] && saved.confirmed !== (account['confirmed'] === true)) await vault.set(SESSION, JSON.stringify({ ...saved, confirmed: account['confirmed'] === true }))
+      return isRecord(answer) ? answer['standing'] : null
     },
-
-    erase: async () => void (await call('/rest/v1/library_items?revision=gt.0', { method: 'DELETE', token: await token() })),
-
-    access: async () => call('/rest/v1/rpc/jay_access', { body: {}, token: await token() }),
-    administer: async (action, input) => call('/rest/v1/rpc/jay_admin', { body: { action, input }, token: await token() }),
-    claim: async (code) => call('/rest/v1/rpc/jay_claim', { body: { code }, token: await token() }),
-    prove: (password) =>
-      inTurn(async () => {
-        const saved = await session()
-        if (!saved) throw new CloudCopyError('Sign in first.')
-        const before = pass
-        const answer = await call('/auth/v1/token?grant_type=password', { body: { email: saved.email, password } }).catch((error: unknown) => {
-          throw error instanceof CloudCopyError && error.message === REASONS['invalid_credentials'] ? new CloudCopyError('That isn’t the password of your online account.') : error
-        })
-        if ((await session())?.id !== saved.id) throw new CloudCopyError('You signed out in the meantime, so nothing was changed.')
-        await keep(answer)
-        // The sign-in before this one isn't needed any more.
-        if (before) await call('/auth/v1/logout?scope=local', { token: before.token }).catch(() => undefined)
-      })
+    administer: (action, input) => own('admin', { action, input }),
+    claim: (code) => own('claim', { code }),
+    prove: async (password) => void (await own('prove', { password }))
   }
 }

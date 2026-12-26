@@ -4,7 +4,7 @@ import { PREMIUM, PREMIUM_IDS, PRICES, priceText } from '@shared/plans'
 import { CLOUD_PROVIDERS } from '@shared/providers'
 import { Button } from '@/components/Button'
 import { Switch } from '@/components/Switch'
-import { Group } from '../settings/fields'
+import { Group } from '@/components/Group'
 import { Confirm } from '../security/Confirm'
 import { act } from './AdminView'
 

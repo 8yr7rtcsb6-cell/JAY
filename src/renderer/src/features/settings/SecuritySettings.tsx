@@ -28,7 +28,7 @@ function ChangePassword({ email }: { email: string }): React.JSX.Element {
       setNext('')
       setAgain('')
     }
-    setDone(reply.ok ? { text: 'Your password is changed. The recovery code stays the same.', good: true } : { text: reply.message, good: false })
+    setDone(reply.ok ? { text: `Your password is changed. The recovery code stays the same. ${reply.value.notice}`.trim(), good: true } : { text: reply.message, good: false })
   }
   return (
     <form
@@ -154,13 +154,13 @@ export function SecuritySettings(): React.JSX.Element | null {
       <Group title="Password">
         <ChangePassword email={me.email} />
       </Group>
-      <Group title="Recovery code" about="Make a new one if you lost yours or someone may have seen it. The old one stops working.">
+      <Group title="Recovery code" about="Make a new one if you lost yours or someone may have seen it. The old one stops working. It opens your work on this computer. Your online account keeps its own code.">
         <NewCode />
       </Group>
       <Group title="Activity" about="What happened in your account. If you don’t recognise something, change your password.">
         <EventList own label="Your activity" events={events.slice(0, 100)} empty="Nothing yet." />
       </Group>
-      <Group title="Delete account" about="Deletes everything you have in JAY on this computer, for good. Your online account and its cloud copy stay: delete the copy under Cloud copy first if you want that gone too.">
+      <Group title="Delete account" about="Deletes everything you have in JAY on this computer, for good. Your online account and its cloud copy stay. You delete those on JAY’s web page, or the copy alone under Cloud copy.">
         <DeleteAccount />
       </Group>
     </>

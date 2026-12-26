@@ -1,9 +1,11 @@
 import type { BrowserWindow } from 'electron'
 import type { WorkReply } from '@shared/engineering'
 import { IPC } from '@shared/ipc'
-import { EMAIL_MAX, IDLE_CHOICES, PASSWORD, type Policy, type Role } from '@shared/security'
+import { EMAIL_MAX, IDLE_CHOICES, PASSWORD, type AuthState, type Policy, type Role } from '@shared/security'
+import type { Portal } from '../account/portal'
 import { AuthError, type Auth } from '../security/auth'
 import { isRecord } from '../services/guards'
+import { CloudCopyError } from '../sync/remote'
 
 type Handle = (channel: string, run: (window: BrowserWindow, input: unknown) => unknown) => void
 
@@ -12,7 +14,7 @@ async function reply<T>(run: () => Promise<T> | T): Promise<WorkReply<T>> {
   try {
     return { ok: true, value: await run() }
   } catch (error) {
-    if (error instanceof AuthError) return { ok: false, message: error.message }
+    if (error instanceof AuthError || error instanceof CloudCopyError) return { ok: false, message: error.message }
     console.error('[jay] An account action failed', error instanceof Error ? `${error.name} ${'code' in error ? String(error.code) : ''}` : '')
     return { ok: false, message: 'That didn’t work. Nothing was changed. Check that there’s room on the disk, then try again.' }
   }
@@ -35,11 +37,13 @@ export function parseAccountId(value: unknown): string {
   if (typeof value !== 'string' || !ID.test(value)) throw new TypeError('Not an account')
   return value
 }
-export const parseEntrance = (value: unknown): { email: string; password: string } => {
+const parseWho = (value: unknown): { email: string; remember: boolean } => {
   const input = record(value)
-  return { email: text(input['email'], EMAIL_MAX), password: password(input['password']) }
+  return { email: text(input['email'], EMAIL_MAX), remember: input['remember'] === true }
 }
-export const parseRecovery = (value: unknown): { email: string; code: string; password: string } => ({ ...parseEntrance(value), code: code(record(value)['code']) })
+export const parseEntrance = (value: unknown): { email: string; password: string; remember: boolean } => ({ ...parseWho(value), password: password(record(value)['password']) })
+export const parseRegistration = (value: unknown): { email: string; password: string; remember: boolean; online: boolean } => ({ ...parseEntrance(value), online: record(value)['online'] === true })
+export const parseRecovery = (value: unknown): { email: string; code: string; password: string; remember: boolean } => ({ ...parseEntrance(value), code: code(record(value)['code']) })
 export const parseNewPassword = (value: unknown): { password: string; next: string } => {
   const input = record(value)
   return { password: password(input['password']), next: password(input['next']) }
@@ -62,16 +66,31 @@ export function parsePolicy(value: unknown): { policy: Policy; password: string 
 }
 
 /** The only handlers there are while nobody is signed in. Those for administrators ask for the role themselves. */
-export function registerAuth(handle: Handle, auth: Auth, flushed: () => void): void {
-  handle(IPC.authState, () => auth.state())
-  handle(IPC.authRegister, (_, input) => reply(async () => auth.register(parseEntrance(input))))
-  handle(IPC.authSignIn, (_, input) => reply(async () => auth.signIn(parseEntrance(input))))
-  handle(IPC.authRecover, (_, input) => reply(async () => auth.recover(parseRecovery(input))))
+export function registerAuth(handle: Handle, auth: Auth, portal: Portal, flushed: () => void): void {
+  const signedIn = async ({ code: shown }: { code: string }): Promise<{ state: AuthState; code: string }> => ({ state: await portal.state(), code: shown })
+  handle(IPC.authState, () => portal.state())
+  handle(IPC.authRegister, (_, input) => reply(async () => portal.register(parseRegistration(input))))
+  handle(IPC.authSignIn, (_, input) => reply(async () => portal.signIn(parseEntrance(input))))
+  handle(IPC.authRecover, (_, input) => reply(async () => portal.recover(parseRecovery(input))))
+  handle(IPC.authForgot, (window, input) =>
+    reply(async () => {
+      const entered = await portal.forgot(parseWho(input))
+      // The browser is in front now, so JAY says that it goes on here.
+      if (!window.isDestroyed()) window.focus()
+      return entered
+    })
+  )
+  handle(IPC.authNewPassword, (_, input) => reply(async () => portal.setPassword(password(input))))
+  handle(IPC.authBring, (_, input) => reply(async () => portal.bring(password(input))))
+  handle(IPC.authCancel, () => reply(portal.cancel))
   handle(IPC.authSignOut, () => auth.signOut())
   handle(IPC.authFlushed, () => flushed())
-  handle(IPC.authPassword, (_, input) => reply(async () => auth.changePassword(parseNewPassword(input))))
-  handle(IPC.authCode, (_, input) => reply(async () => auth.renewCode(password(input))))
-  handle(IPC.authProve, (_, input) => reply(async () => auth.prove(code(input))))
+  handle(IPC.authPassword, (_, input) => reply(async () => portal.changePassword(parseNewPassword(input))))
+  handle(IPC.authCode, (_, input) => reply(async () => signedIn(await auth.renewCode(password(input)))))
+  handle(IPC.authProve, (_, input) => reply(async () => {
+    await auth.prove(code(input))
+    return portal.state()
+  }))
   handle(IPC.authActivity, () => reply(() => auth.activity()))
   handle(IPC.authDelete, (_, input) => reply(async () => auth.deleteMine(password(input))))
   handle(IPC.securityOverview, () => reply(() => auth.overview()))

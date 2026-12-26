@@ -13,6 +13,8 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
+    "build:web": "node scripts/web.mjs",
+    "web": "node scripts/web-server.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "licences": "node scripts/licences.mjs",

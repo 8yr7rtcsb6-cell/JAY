@@ -1,23 +1,9 @@
 import { INTEGRATIONS, readAdminLog, readOverview, readStanding, readUsers, type AdminAction, type AdminEvent, type AdminOverview, type IntegrationId, type Standing, type UserFilter, type UserPage } from '@shared/admin'
 import { isRecord } from '@shared/fields'
+import { ODD_ANSWER, readOnlineEvents, readStatus, type OnlineEvent, type ServerStatus } from '@shared/online'
 import { findProvider, type CloudProviderId } from '@shared/providers'
 import type { JsonFile } from '../services/jsonFile'
 import { CloudCopyError, type Remote } from '../sync/remote'
-
-/** What the database answers when it says no. */
-const REASONS: Record<string, string> = {
-  'not-allowed': 'Your online account isn’t an administrator of JAY.',
-  password: 'Enter the password of your online account again. If you signed in with Google or Apple, set a password first.',
-  unconfirmed: 'Confirm the email address of this account first.',
-  code: 'That code isn’t right, was used already, or ran out after its hour. Make a new one in the Supabase dashboard.',
-  gone: 'This account isn’t there any more.',
-  owner: 'Nobody can change the owner here. A new code from the Supabase dashboard moves the ownership.',
-  'owner-only': 'Only the owner can do this.',
-  self: 'Another administrator has to do this for your account.',
-  admin: 'Take away their administrator role first.',
-  suspended: 'This account is suspended. End that first.',
-  past: 'That day is already over.'
-}
 
 export interface Admin {
   /** What the server last said, or null for someone who isn't signed in. */
@@ -34,6 +20,9 @@ export interface Admin {
   overview: () => Promise<AdminOverview>
   users: (question: { search: string; filter: UserFilter; offset: number }) => Promise<UserPage>
   log: (before: number | null) => Promise<AdminEvent[]>
+  /** Sign-ins and what went wrong with them, of all accounts. */
+  security: (before: number | null) => Promise<OnlineEvent[]>
+  status: () => Promise<ServerStatus>
   act: (action: AdminAction, password: string) => Promise<AdminOverview>
 }
 
@@ -43,7 +32,7 @@ interface Dependencies {
   now: () => number
 }
 
-/** Holds no rights of its own: every answer comes from the database, which checks the sign-in each time. */
+/** Holds no rights of its own: every answer comes from the server, which checks the sign-in each time. */
 export async function createAdmin({ remote, file, now }: Dependencies): Promise<Admin> {
   const saved = await file.read()
   let known: { account: string; standing: Standing } | null = null
@@ -68,15 +57,9 @@ export async function createAdmin({ remote, file, now }: Dependencies): Promise<
     known = { account: account.id, standing }
     await file.write({ account: account.id, at, standing })
   }
-  const checked = (answer: unknown): unknown => {
-    const reason = isRecord(answer) ? answer['error'] : null
-    if (typeof reason === 'string') throw new CloudCopyError(REASONS[reason] ?? 'The server refused this.')
-    return answer
-  }
-  const ask = async (action: string, input: object = {}): Promise<unknown> => checked(await remote.administer(action, input))
   const overview = async (): Promise<AdminOverview> => {
-    const read = readOverview(await ask('overview'))
-    if (!read) throw new CloudCopyError('Supabase answered with something JAY doesn’t understand.')
+    const read = readOverview(await remote.administer('overview', {}))
+    if (!read) throw new CloudCopyError(ODD_ANSWER)
     return read
   }
   const settings = (): Standing['settings'] | undefined => known?.standing.settings
@@ -89,16 +72,18 @@ export async function createAdmin({ remote, file, now }: Dependencies): Promise<
     blockedIntegration: (id) => (settings()?.blockedIntegrations.includes(id) ? `JAY’s administrator switched this off: ${INTEGRATIONS[id].name}.` : null),
     async claim(code, password) {
       await remote.prove(password)
-      checked(await remote.claim(code))
+      await remote.claim(code)
       await refresh()
       return known?.standing ?? null
     },
     overview,
-    users: async (question) => readUsers(await ask('users', question)),
-    log: async (before) => readAdminLog(await ask('log', before === null ? {} : { before })),
+    users: async (question) => readUsers(await remote.administer('users', question)),
+    log: async (before) => readAdminLog(await remote.administer('log', before === null ? {} : { before })),
+    security: async (before) => readOnlineEvents(await remote.administer('security', before === null ? {} : { before })),
+    status: async () => readStatus(await remote.administer('status', {})),
     async act({ type, ...input }, password) {
       await remote.prove(password)
-      await ask(type, 'settings' in input ? input.settings : input)
+      await remote.administer(type, 'settings' in input ? input.settings : input)
       // The settings hold here too.
       if (type === 'settings') await refresh().catch(() => undefined)
       return overview()

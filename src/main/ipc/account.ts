@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc'
 import { readChoice, type PlanChoice } from '@shared/plans'
 import type { Account } from '../account/account'
 import { isRecord } from '../services/guards'
+import { parseAccountId, parseNewPassword } from './auth'
 import { parseCredentials, reply } from './cloudCopy'
 
 type Handle = (channel: string, run: (window: BrowserWindow, input: unknown) => unknown) => void
@@ -39,7 +40,16 @@ export function registerAccount(handle: Handle, account: Account): void {
       return state
     })
   )
-  handle(IPC.accountPassword, (_, input) => reply(async () => account.setPassword(parseCredentials({ email: 'a@b', password: input, create: true }).password)))
+  handle(IPC.accountPassword, (_, input) => reply(async () => account.setPassword(parseNewPassword(input))))
+  handle(IPC.accountConfirm, (window) =>
+    reply(async () => {
+      const state = await account.confirm()
+      if (!window.isDestroyed()) window.focus()
+      return state
+    })
+  )
+  handle(IPC.accountSessions, () => reply(account.sessions))
+  handle(IPC.accountEndSession, (_, input) => reply(async () => account.endSession(parseAccountId(input))))
   handle(IPC.accountSignOutAll, () => reply(account.signOutEverywhere))
   handle(IPC.accountCancel, () => account.cancel())
   handle(IPC.accountSignOut, () => reply(account.signOut))

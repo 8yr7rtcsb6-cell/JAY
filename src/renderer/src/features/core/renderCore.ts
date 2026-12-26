@@ -3,7 +3,7 @@
  * so the look can change without touching the component that drives it.
  */
 
-import type { CoreColours } from '@/lib/look'
+import type { CoreColours } from '@/lib/coreColours'
 
 const TAU = Math.PI * 2
 

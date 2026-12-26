@@ -13,4 +13,10 @@ export interface AccountState {
   mustChoose: boolean
   /** They came in through the link for a forgotten password. */
   mustSetPassword: boolean
+  /** They showed that the address is theirs. */
+  confirmed: boolean
+  /** Opened from JAY's first page, so one password is meant for both. */
+  linked: boolean
+  /** Only in the answer to making an account. It is shown once. */
+  recovery: string | null
 }

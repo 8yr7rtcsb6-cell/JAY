@@ -14,8 +14,8 @@ export interface Plan {
 
 export interface PlanOptions {
   /**
-   * The paid period, or null. Payments plug in here and nowhere else. It has to return only what was
-   * checked against the seller's signature, and keep the last answer so that JAY still works offline.
+   * For previews. A real paid period comes with `standing`, from the server's own table, where payments
+   * plug in later and nowhere else. The last answer is kept, so JAY still works offline.
    */
   subscription: () => Subscription | null
   /** The plan the user picked. It only counts while nobody is charged. */
@@ -27,7 +27,7 @@ export interface PlanOptions {
 }
 
 export function createPlan({ subscription, now, picked = () => null, standing = () => null, charging = CHARGING }: PlanOptions): Plan {
-  const access = (): Access => accessFor(subscription(), now(), charging, picked(), standing())
+  const access = (): Access => accessFor(subscription() ?? standing()?.subscription ?? null, now(), charging, picked(), standing())
   const require = (feature: PremiumId): void => {
     if (!access().premium[feature]) throw new PlanError(refusalFor(feature))
   }

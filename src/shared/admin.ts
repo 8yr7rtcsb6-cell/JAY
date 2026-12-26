@@ -1,9 +1,9 @@
 import { isRecord } from './fields'
-import { PREMIUM_IDS, type PlanId, type PremiumId } from './plans'
+import { PREMIUM_IDS, type PlanId, type PremiumId, type Subscription } from './plans'
 import { CLOUD_PROVIDERS, type CloudProviderId } from './providers'
 
 /**
- * JAY's own administration, for the online accounts at Supabase. The administrator of one computer is something else,
+ * JAY's own administration, for the online accounts. The administrator of one computer is something else,
  * see `security.ts`. The database decides everything here (`supabase/migrations`), and JAY shows it.
  */
 export type AdminRole = 'owner' | 'admin'
@@ -40,6 +40,8 @@ export interface Standing {
   until: number | null
   suspended: boolean
   settings: AppSettings
+  /** A paid period the server vouches for. Nothing creates one yet. */
+  subscription: Subscription | null
   /** When it said so. */
   at: number
 }
@@ -62,8 +64,13 @@ const numberOr = (value: unknown): number | null => (typeof value === 'number' &
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 const roleOf = (value: unknown): AdminRole | null => (value === 'owner' || value === 'admin' ? value : null)
 const accessOf = (value: unknown): Standing['access'] => (value === 'granted' || value === 'revoked' ? value : null)
+const subscriptionOf = (value: unknown): Subscription | null => {
+  if (!isRecord(value)) return null
+  const { billing, startedAt, paidUntil } = value
+  return (billing === 'monthly' || billing === 'annual') && typeof startedAt === 'number' && typeof paidUntil === 'number' ? { billing, startedAt, paidUntil } : null
+}
 export const readStanding = (value: unknown, at: number): Standing | null =>
-  isRecord(value) ? { role: roleOf(value['role']), access: accessOf(value['access']), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), at } : null
+  isRecord(value) ? { role: roleOf(value['role']), access: accessOf(value['access']), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['subscription']), at } : null
 
 export interface AdminOverview {
   role: AdminRole
@@ -98,6 +105,10 @@ export interface AdminUser {
   until: number | null
   note: string
   suspended: boolean
+  /** What the server makes of all that. */
+  plan: PlanId
+  /** On how many devices they are signed in. */
+  sessions: number
 }
 export const USER_FILTERS = { all: 'Everyone', granted: 'Professional given', revoked: 'Professional taken away', suspended: 'Suspended', admins: 'Administrators' } as const
 export type UserFilter = keyof typeof USER_FILTERS
@@ -113,7 +124,8 @@ export function readUsers(value: unknown): UserPage {
     users: users.map((user) => ({
       id: textOf(user['id']), email: textOf(user['email']), createdAt: numberOr(user['createdAt']) ?? 0, lastSignIn: numberOr(user['lastSignIn']), confirmed: user['confirmed'] === true,
       picked: user['picked'] === 'community' || user['picked'] === 'professional' ? user['picked'] : null,
-      role: roleOf(user['role']), access: accessOf(user['access']), until: numberOr(user['until']), note: textOf(user['note']), suspended: user['suspended'] === true
+      role: roleOf(user['role']), access: accessOf(user['access']), until: numberOr(user['until']), note: textOf(user['note']), suspended: user['suspended'] === true,
+      plan: user['plan'] === 'PROFESSIONAL' ? 'professional' : 'community', sessions: numberOr(user['sessions']) ?? 0
     }))
   }
 }
@@ -131,6 +143,8 @@ export const ADMIN_EVENTS: Record<string, string> = {
   restored: 'Account no longer suspended',
   'made-admin': 'Made an administrator',
   'made-user': 'No longer an administrator',
+  'signed-out': 'Signed out on all devices',
+  deleted: 'Account deleted',
   settings: 'JAY’s settings changed'
 }
 /** Worth a second look. */
@@ -157,7 +171,7 @@ export const readAdminLog = (value: unknown): AdminEvent[] =>
 export type AdminAction =
   | { type: 'grant'; id: string; until: number | null; note: string }
   | { type: 'revoke'; id: string; note: string }
-  | { type: 'reset' | 'restore' | 'suspend'; id: string }
+  | { type: 'reset' | 'restore' | 'suspend' | 'sign-out' | 'delete'; id: string }
   | { type: 'role'; id: string; role: 'admin' | 'user' }
   | { type: 'settings'; settings: AppSettings }
 

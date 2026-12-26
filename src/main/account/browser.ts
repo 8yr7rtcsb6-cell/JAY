@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { CloudCopyError } from '../sync/remote'
+import { CloudCopyError, type Remote } from '../sync/remote'
 
 /** Always the same port, because Supabase only sends people back to addresses that are on its list. */
 export const CALLBACK_PORT = 47823
 const PATH = '/signed-in'
 const PATIENCE_MS = 5 * 60_000
+/** An email takes longer than a click. */
+const EMAIL_PATIENCE_MS = 15 * 60_000
 
 const PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><title>JAY</title><body style="font:18px system-ui;display:grid;place-items:center;height:90vh;background:#050b1a;color:#e6f1ff"><p>You can close this page and go back to JAY.</p></body></html>'
 
@@ -56,5 +58,18 @@ export function signInWithBrowser({ address, open, signal, port = CALLBACK_PORT,
     server.listen(port, '127.0.0.1', () => {
       open(address(back, challenge)).catch((error: unknown) => finish(() => reject(error instanceof CloudCopyError ? error : new CloudCopyError('JAY couldn’t open your browser.'))))
     })
+  })
+}
+
+/** The same with a link in an email. There is no browser to open: the person does that from their mail. */
+export function signInWithMail({ email, remote, ...options }: { email: string; remote: Pick<Remote, 'sendLink'>; signal: AbortSignal; port?: number }): Promise<BrowserLogin> {
+  let ask = { back: '', challenge: '' }
+  return signInWithBrowser({
+    address: (back, challenge) => {
+      ask = { back, challenge }
+      return ''
+    },
+    open: () => remote.sendLink(email, ask.back, ask.challenge),
+    patience: EMAIL_PATIENCE_MS, ...options
   })
 }

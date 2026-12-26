@@ -19,6 +19,7 @@ vi.mock('electron', () => ({
 import { createGate } from '../src/main/ipc/register'
 import { registerAuth } from '../src/main/ipc/auth'
 import { fileFor, HEADERS, PAGE } from '../src/main/page'
+import type { Portal } from '../src/main/account/portal'
 import type { Auth } from '../src/main/security/auth'
 import { isOwnPage } from '../src/main/window'
 
@@ -89,7 +90,7 @@ describe('calls into the main process', () => {
   it('get no details of a fault, and none reach the log', async () => {
     const { gate: own } = gate()
     const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    registerAuth(own.handle, { signIn: async () => Promise.reject(new Error('open /home/ada/secret with hunter2')) } as unknown as Auth, () => undefined)
+    registerAuth(own.handle, {} as Auth, { signIn: async () => Promise.reject(new Error('open /home/ada/secret with hunter2')) } as unknown as Portal, () => undefined)
     const call = (channel: string, input?: unknown): unknown => handlers.get(channel)?.({ senderFrame: mainFrame }, input)
     const reply = await call('auth:sign-in', { email: 'a@b.cd', password: 'hunter2' })
     expect(reply).toEqual({ ok: false, message: expect.stringContaining('didn’t work') as string })

@@ -3,6 +3,7 @@ import { chmod, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { THEMES } from '@shared/look'
+import { createPortal } from './account/portal'
 import { createSystemCipher } from './cloud/systemCipher'
 import { ask, openHome, type Home } from './home'
 import { registerAuth } from './ipc/auth'
@@ -17,6 +18,8 @@ import { createSecurityLog } from './security/log'
 import { createRegistry, hasAccounts } from './security/registry'
 import { createJsonFile } from './services/jsonFile'
 import { registerRecovery, registerUltron } from './ipc/ultron'
+import { PROJECT } from '@shared/project'
+import { createPocket, createRemote } from './sync/remote'
 import { createUltron } from './ultron/service'
 import { createMainWindow } from './window'
 
@@ -122,6 +125,7 @@ async function start(): Promise<void> {
         getWindow, summon, cipher, keys, shared: dataFolder,
         note: (type, detail) => log.add(type, { account: entry.id, ...(detail === undefined ? {} : { detail }) }),
         confirmEmail: (email) => auth.confirmEmail(email),
+        link: { get: () => portal.isLinked(entry.email), set: (change) => portal.link(entry.email, change) },
         onSkillFault: (skill, message) => ultron.recorder.note({ kind: 'skill', message, skill })
       })
       home = opened
@@ -149,9 +153,17 @@ async function start(): Promise<void> {
     checks: () => readChecks({ window: mainWindow, device, isPackaged: app.isPackaged })
   })
 
+  const portal = await createPortal({
+    auth,
+    remote: createRemote({ project: PROJECT, vault: createPocket(), mayConnect: () => true }),
+    file: createJsonFile(security('door.json'), { close: (text) => device.seal.close(Buffer.from(text, 'utf8'), 'door'), open: (content) => device.seal.open(content, 'door').toString('utf8') }),
+    opened: () => home?.services.account ?? null,
+    now: Date.now
+  })
+
   registerWindow(always.handle)
   registerRecovery(always, { recorder: ultron.recorder, guard: ultron.guard, onReady: ultron.ready })
-  registerAuth(always.handle, auth, () => flushed())
+  registerAuth(always.handle, auth, portal, () => flushed())
   openWindow()
   const tick = (): void => void auth.tick(powerMonitor.getSystemIdleTime()).catch((error: unknown) => console.error('[jay] Signing out failed', error))
   setInterval(tick, TICK_MS)

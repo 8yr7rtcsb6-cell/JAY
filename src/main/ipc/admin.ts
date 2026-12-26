@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { NOTE_MAX, NOTICE_MAX, readAppSettings, USER_FILTERS, type AdminAction, type AppSettings, type UserFilter } from '@shared/admin'
-import { PASSWORD_LENGTH } from '@shared/cloudCopy'
 import { IPC } from '@shared/ipc'
+import { PASSWORD } from '@shared/security'
 import type { Admin } from '../account/admin'
 import { isRecord } from '../services/guards'
 import { reply } from './cloudCopy'
@@ -30,7 +30,7 @@ function parseSettings(value: unknown): AppSettings {
 }
 export function parseAdminAction(value: unknown): { action: AdminAction; password: string } {
   if (!isRecord(value) || !isRecord(value['action'])) throw new TypeError('Not an action')
-  const password = text(value['password'], PASSWORD_LENGTH.max)
+  const password = text(value['password'], PASSWORD.max * 4)
   const { type, id, note, until, role, settings } = value['action']
   if (type === 'settings') return { action: { type, settings: parseSettings(settings) }, password }
   if (typeof id !== 'string' || !ID.test(id)) throw new TypeError('Not an account')
@@ -42,6 +42,8 @@ export function parseAdminAction(value: unknown): { action: AdminAction; passwor
     case 'reset':
     case 'suspend':
     case 'restore':
+    case 'sign-out':
+    case 'delete':
       return { action: { type, id }, password }
     case 'role':
       if (role !== 'admin' && role !== 'user') throw new TypeError('Unknown role')
@@ -58,10 +60,10 @@ export function parseUserQuestion(value: unknown): { search: string; filter: Use
 }
 export function parseClaim(value: unknown): { code: string; password: string } {
   if (!isRecord(value)) throw new TypeError('Not a claim')
-  return { code: text(value['code'], 100), password: text(value['password'], PASSWORD_LENGTH.max) }
+  return { code: text(value['code'], 100), password: text(value['password'], PASSWORD.max * 4) }
 }
 
-/** Anyone may call these. The database refuses whoever isn't an administrator, whatever this program says. */
+/** Anyone may call these. The server refuses whoever isn't an administrator, whatever this program says. */
 export function registerAdmin(handle: Handle, admin: Admin): void {
   handle(IPC.adminStanding, () => admin.standing())
   handle(IPC.adminRefresh, () => reply(async () => {
@@ -75,6 +77,8 @@ export function registerAdmin(handle: Handle, admin: Admin): void {
   handle(IPC.adminOverview, () => reply(admin.overview))
   handle(IPC.adminUsers, (_, input) => reply(async () => admin.users(parseUserQuestion(input))))
   handle(IPC.adminLog, (_, input) => reply(async () => admin.log(input === null ? null : whole(input))))
+  handle(IPC.adminSecurity, (_, input) => reply(async () => admin.security(input === null ? null : whole(input))))
+  handle(IPC.adminStatus, () => reply(admin.status))
   handle(IPC.adminAct, (_, input) => reply(async () => {
     const { action, password } = parseAdminAction(input)
     return admin.act(action, password)

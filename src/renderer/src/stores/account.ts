@@ -10,9 +10,9 @@ import { useSystem } from './system'
 interface AccountStore {
   /** Null until the main process was asked. */
   state: AccountState | null
-  /** Null until Supabase was asked, or when it didn't answer. */
+  /** Null until the server was asked, or when it didn't answer. */
   logins: LoginId[] | null
-  busy: 'email' | 'forgot' | 'password' | 'plan' | 'sign-out' | LoginId | null
+  busy: 'email' | 'forgot' | 'confirm' | 'password' | 'plan' | 'sign-out' | LoginId | null
   notice: string | null
   load: () => Promise<void>
   loadLogins: () => Promise<void>
@@ -20,7 +20,11 @@ interface AccountStore {
   signInWith: (login: LoginId) => Promise<void>
   /** Waits until the link in the email was opened. */
   forgot: (email: string) => Promise<void>
-  setPassword: (password: string) => Promise<boolean>
+  setPassword: (change: { password: string; next: string }) => Promise<boolean>
+  /** Shows that the address is theirs, with a link in an email. */
+  confirm: () => Promise<void>
+  /** The recovery code was saved. */
+  forgetCode: () => void
   signOutEverywhere: () => Promise<void>
   cancel: () => void
   signOut: () => Promise<void>
@@ -65,7 +69,9 @@ export const useAccount = create<AccountStore>()((set, get) => {
     signIn: (credentials) => ask('email', () => window.jay.account.signIn(credentials)),
     signInWith: async (login) => void (await ask(login, () => window.jay.account.signInWith(login))),
     forgot: async (email) => void (await ask('forgot', () => window.jay.account.forgot(email))),
-    setPassword: (password) => ask('password', () => window.jay.account.setPassword(password)),
+    setPassword: (change) => ask('password', () => window.jay.account.setPassword(change)),
+    confirm: async () => void (await ask('confirm', window.jay.account.confirm)),
+    forgetCode: () => set(({ state }) => ({ state: state && { ...state, recovery: null } })),
     signOutEverywhere: async () => void (await ask('sign-out', window.jay.account.signOutEverywhere)),
     cancel: () => void window.jay.account.cancel(),
     signOut: async () => void (await ask('sign-out', window.jay.account.signOut)),

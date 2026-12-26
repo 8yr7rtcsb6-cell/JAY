@@ -33,14 +33,19 @@ function fakeCloud(): { rows: Map<string, RemoteItem>; remote: (user?: string) =
     rows,
     before,
     remote: (user = 'user') => ({
-      account: async () => ({ id: user, email: 'someone@example.com' }),
-      signIn: async () => null,
-      exchange: async () => null,
+      account: async () => ({ id: user, email: 'someone@example.com', confirmed: true, remember: true }),
+      signIn: async () => ({ known: null, recovery: null }),
+      recover: async () => ({ known: null, recovery: null }),
+      exchange: async () => ({ known: null, recovery: null }),
+      sessions: async () => [],
+      endSession: async () => undefined,
+      hand: async () => null,
+      take: async () => undefined,
       logins: async () => [],
       loginAddress: () => '',
       saveChoice: async () => undefined,
       signOut: async () => undefined,
-      sendReset: async () => undefined,
+      sendLink: async () => undefined,
       setPassword: async () => undefined,
       signOutEverywhere: async () => undefined,
       pull: async (after) => [...rows.values()].filter((row) => row.revision > after).sort((a, b) => a.revision - b.revision).slice(0, 2),
@@ -211,14 +216,12 @@ describe('the cloud copy', () => {
 describe('signing in', () => {
   const cipher = { isSecure: async () => true, seal: async (text: string) => Buffer.from(text).reverse(), open: async (sealed: Buffer) => Buffer.from(sealed).reverse().toString() }
 
-  async function service(answer: (path: string, body: Record<string, unknown>) => [number, unknown]) {
+  async function service(answer: (path: string) => [number, unknown]) {
     const calls: { path: string; authorization: string | undefined }[] = []
     const server = createServer((request, response) => {
-      let text = ''
-      request.on('data', (chunk) => (text += chunk))
-      request.on('end', () => {
+      request.resume().on('end', () => {
         calls.push({ path: request.url ?? '', authorization: request.headers.authorization })
-        const [status, body] = answer(request.url ?? '', text ? (JSON.parse(text) as Record<string, unknown>) : {})
+        const [status, body] = answer(request.url ?? '')
         response.writeHead(status).end(JSON.stringify(body))
       })
     })
@@ -226,60 +229,50 @@ describe('signing in', () => {
     cleanUp.push(() => void server.close())
     const file = join(await mkdtemp(join(tmpdir(), 'jay-sign-')), 'cloud-copy.json')
     const allowed = { yes: true }
-    const time = { now: 0 }
-    const remote = createRemote({
-      project: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'public' },
-      vault: await createVault(plainFile(file), cipher, testSeal()), mayConnect: () => allowed.yes, now: () => time.now
-    })
-    return { calls, file, allowed, time, remote }
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const remote = createRemote({ project: { url, key: 'public', service: `${url}/jay` }, vault: await createVault(plainFile(file), cipher, testSeal()), mayConnect: () => allowed.yes })
+    return { calls, file, allowed, remote }
   }
-  const signedIn = (refresh: string) => ({ access_token: `pass-${refresh}`, refresh_token: refresh, expires_in: 3600, user: { id: 'u', email: 'someone@example.com' } })
+  const signedIn = { ok: true, value: { token: 'first-token', account: { id: 'u', email: 'someone@example.com', confirmed: true }, choice: null } }
   const credentials = { email: 'someone@example.com', password: 'correct horse', create: false }
 
-  it('stores the sign-in sealed, never the password, and renews it in time', async () => {
-    const { calls, file, time, remote } = await service((path) => [200, path.includes('/auth/') ? signedIn(path.includes('refresh') ? 'second' : 'first') : []])
+  it('stores the sign-in sealed, never the password, and shows it only to JAY’s server', async () => {
+    const { calls, file, remote } = await service((path) => [200, path.endsWith('sign-in') ? signedIn : { ok: true, value: [] }])
     await remote.signIn(credentials)
     await remote.pull(0)
-    time.now = 3_590_000
-    await remote.pull(0)
-    expect(calls.map(({ authorization }) => authorization)).toEqual([undefined, 'Bearer pass-first', undefined, 'Bearer pass-second'])
-    const saved = await readFile(file, 'utf8')
-    expect(saved).not.toMatch(/correct horse|second|first/)
+    expect(calls.map(({ path, authorization }) => [path, authorization])).toEqual([['/jay/sign-in', undefined], ['/jay/copy/pull', 'Bearer first-token']])
+    expect(await readFile(file, 'utf8')).not.toMatch(/correct horse|first-token/)
   })
 
   it('explains what went wrong', async () => {
-    const answers: [number, unknown][] = [[400, { error_code: 'invalid_credentials' }], [200, { id: 'x', identities: [] }], [200, { id: 'x', identities: [{}] }], [503, 'down']]
+    const answers: [number, unknown][] = [[401, { ok: false, error: 'sign-in' }], [409, { ok: false, error: 'exists' }], [429, { ok: false, error: 'wait', wait: 130 }], [503, 'down'], [200, { ok: true, value: {} }], [400, { ok: false, error: 'toString' }]]
     const { remote } = await service(() => answers.shift() ?? [500, null])
-    await expect(remote.signIn(credentials)).rejects.toThrow('don’t match')
-    await expect(remote.signIn({ ...credentials, create: true })).rejects.toThrow('already an account')
-    await expect(remote.signIn({ ...credentials, create: true })).rejects.toThrow('click the link')
-    await expect(remote.signIn(credentials)).rejects.toThrow('HTTP 503')
+    for (const words of ['don’t match', 'already an account', 'Wait 3 minutes', 'HTTP 503', 'doesn’t understand', 'refused']) await expect(remote.signIn(credentials)).rejects.toThrow(words)
   })
 
   it('signs out when the sign-in was revoked, but not when the service is down', async () => {
-    let status = 200
-    const { time, remote } = await service((path) => (path.includes('refresh') ? [status, { error_code: 'refresh_token_not_found' }] : [200, signedIn('first')]))
+    let answer: [number, unknown] = [200, signedIn]
+    const { remote } = await service(() => answer)
     await remote.signIn(credentials)
-    time.now = 4_000_000
-    status = 500
-    await expect(remote.pull(0)).rejects.toThrow('HTTP 500')
+    answer = [500, { ok: false, error: 'server' }]
+    await expect(remote.pull(0)).rejects.toThrow('nothing was changed')
     expect(await remote.account()).not.toBeNull()
-    status = 400
+    answer = [401, { ok: false, error: 'session' }]
     await expect(remote.pull(0)).rejects.toThrow('Sign in again')
     expect(await remote.account()).toBeNull()
   })
 
   it('sends nothing in local-only mode', async () => {
-    const { calls, allowed, remote } = await service(() => [200, signedIn('first')])
+    const { calls, allowed, remote } = await service(() => [200, signedIn])
     allowed.yes = false
     await expect(remote.signIn(credentials)).rejects.toThrow('Local-only mode')
     expect(calls).toEqual([])
   })
 
   it('checks what the window sends', () => {
-    expect(parseCredentials({ email: ' a@b.c ', password: '12345678', create: true })).toEqual({ email: 'a@b.c', password: '12345678', create: true })
+    expect(parseCredentials({ email: ' a@b.c ', password: 'quiet marble lantern', create: true })).toEqual({ email: 'a@b.c', password: 'quiet marble lantern', create: true })
     expect(() => parseCredentials({ email: 'nobody', password: '12345678' })).toThrow('email')
-    expect(() => parseCredentials({ email: 'a@b.c', password: 'short', create: true })).toThrow('password')
+    expect(() => parseCredentials({ email: 'a@b.c', password: 'short', create: true })).toThrow('at least 12')
     expect(() => parseCredentials({ email: 'a@b.c' })).toThrow('Invalid')
   })
 })

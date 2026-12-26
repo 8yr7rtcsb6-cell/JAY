@@ -66,7 +66,7 @@ import type { Entry, Home as Closing } from './security/auth'
 import type { Keys } from './security/keys'
 import { createSafe, sealFolder } from './security/safe'
 import { createCloudCopy } from './sync/cloudCopy'
-import { PROJECT } from './sync/project'
+import { PROJECT } from '@shared/project'
 import { createRemote } from './sync/remote'
 import { createSpeechEngine } from './voice/client'
 import enginePath from './voice/engine?modulePath'
@@ -96,6 +96,8 @@ interface Around {
   keys: Keys
   note: (type: EventType, detail?: string) => void
   confirmEmail: (email: string) => Promise<void>
+  /** What JAY's first page has to know about this account. */
+  link: { get: () => boolean; set: (change: { linked?: boolean; quiet?: boolean }) => Promise<void> }
   /** A skill of the user failed. */
   onSkillFault: (skill: { id: string; title: string }, message: string) => void
 }
@@ -112,7 +114,7 @@ export interface Home extends Closing {
 }
 
 /** Everything JAY does for one account. It starts when they sign in and is gone when they sign out. */
-export async function openHome(entry: Entry, { getWindow, summon, shared, cipher, keys, note, confirmEmail, onSkillFault }: Around): Promise<Home> {
+export async function openHome(entry: Entry, { getWindow, summon, shared, cipher, keys, note, confirmEmail, link, onSkillFault }: Around): Promise<Home> {
   const { folder, seal } = entry
   const safe = createSafe(folder, seal, () => note('damaged'))
   // Unpacked from OrcaSlicer, so there is nothing private in it and it can be made again.
@@ -335,11 +337,11 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     choices,
     openBrowser: (address) => shell.openExternal(address),
     // Having an account must not send anyone's library anywhere. They switch the copy on themselves.
-    onSignIn: async (email) => {
+    linked: { get: link.get, set: (linked) => link.set({ linked }) },
+    onSignIn: async ({ email, confirmed, isNew }) => {
       note('online-in')
-      await settings.update({ cloudCopy: { ...settings.get().cloudCopy, auto: false } })
-      // Supabase only lets someone in once they showed that the address is theirs.
-      if (email) await confirmEmail(email)
+      if (isNew) await settings.update({ cloudCopy: { ...settings.get().cloudCopy, auto: false } })
+      if (confirmed) await confirmEmail(email)
       await refreshStanding()
     },
     charging: plan.access().charging,
@@ -362,7 +364,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     remote, library, inTurn: desk.inTurn, now: Date.now,
     settings: () => settings.get().cloudCopy,
     blocked: () => admin.blockedIntegration('cloud-copy'),
-    approve: () => approve('JAY', { title: 'Delete your cloud copy?', detail: 'Everything JAY stored in your Supabase account goes. What is on this computer and on your others stays.\n\nThe account itself stays too. You can delete it in the Supabase dashboard.\n\nThis can’t be undone.', yes: 'Delete it' })
+    approve: () => approve('JAY', { title: 'Delete your cloud copy?', detail: 'Everything JAY stored in your online account goes. What is on this computer and on your others stays.\n\nThe account itself stays too. You can delete it on JAY’s web page.\n\nThis can’t be undone.', yes: 'Delete it' })
   })
 
   const downloads = createModelDownloads(provider)
@@ -374,7 +376,10 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     summonTaken = summonKeys !== '' && !globalShortcut.register(summonKeys, summon)
     if (summonTaken) console.warn(`[jay] ${summonKeys} is taken by another application`)
   }
+  const tellQuiet = (): void => void link.set({ quiet: isLocalOnly() }).catch(() => undefined)
+  tellQuiet()
   settings.onChange((now, before) => {
+    if (now.localOnly !== before.localOnly) tellQuiet()
     if (now.shortcuts !== before.shortcuts) bindSummon()
     if (now.look !== before.look) getWindow()?.setBackgroundColor(background())
     if (now.localOnly && !before.localOnly) {
@@ -413,6 +418,8 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     interrupted: library.interrupted,
     async close() {
       letGo()
+      // The server ends it by itself within a day, so nobody waits for it for long.
+      await Promise.race([account.leave().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3000))])
       await desk.close()
       await bundler.close()
       await rm(join(folder, 'jobs'), { recursive: true, force: true })

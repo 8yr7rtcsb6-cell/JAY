@@ -12,11 +12,7 @@ beforeAll(async () => {
   post = online.post
 }, 60_000)
 afterAll(() => online.db.close())
-beforeEach(async () => {
-  online.mails.length = 0
-  await online.db.exec(`truncate private.accounts, private.sessions, private.tries, private.events, private.admin_log, private.owner_code cascade;
-    update private.app set setup_at = null, settings = '{"openProfessional": true, "community": [], "blockedProviders": [], "blockedIntegrations": [], "notice": ""}'`)
-})
+beforeEach(() => online.empty())
 
 const register = async (email: string, from: Parameters<Online['post']>[2] = {}): Promise<Record<string, unknown>> => {
   const reply = await post('register', { email, password: PASSWORD, remember: true }, from)

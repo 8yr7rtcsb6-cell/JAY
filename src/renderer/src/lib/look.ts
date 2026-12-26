@@ -2,26 +2,14 @@ import { useMemo } from 'react'
 import { RENDER_QUALITIES, TEXT_SIZES, type LookSettings } from '@shared/look'
 import type { Lighting } from '@shared/scene'
 import { useSystem } from '@/stores/system'
+import { forgetCoreColours } from './coreColours'
+
+export { readCoreColours } from './coreColours'
 
 type Quality = (typeof RENDER_QUALITIES)[number]
 
 /** A colour of the theme, as `styles/index.css` has it. */
 export const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim()
-
-export interface CoreColours {
-  main: string
-  deep: string
-  bright: string
-  /** Light adds up on a dark background and only washes out on a bright one. */
-  adds: boolean
-}
-let coreColours: CoreColours | null = null
-
-/** Asked for in every frame, so it is read only once per theme. */
-export function readCoreColours(): CoreColours {
-  const read = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--core-${name}`).trim()
-  return (coreColours ??= { main: read('main'), deep: read('deep'), bright: read('bright'), adds: read('adds') === '1' })
-}
 
 /** Whether the system or the user wants less motion. */
 export const isCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || useSystem.getState().settings.look.calm
@@ -31,7 +19,7 @@ export function applyLook({ theme, textSize, calm }: LookSettings): void {
   dataset['theme'] = theme
   dataset['calm'] = String(calm)
   style.fontSize = `${(TEXT_SIZES.find(({ id }) => id === textSize)?.scale ?? 1) * 100}%`
-  coreColours = null
+  forgetCoreColours()
 }
 
 /** Keeps the page in line with the settings. */

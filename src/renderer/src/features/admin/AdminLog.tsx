@@ -3,8 +3,9 @@ import { ADMIN_ALERTS, ADMIN_EVENTS, INTEGRATIONS, LOG_PAGE, readAppSettings, ty
 import { PREMIUM } from '@shared/plans'
 import { CLOUD_PROVIDERS } from '@shared/providers'
 import { Button } from '@/components/Button'
-import { listFormat } from '@/lib/modes'
+import { adminApi } from '@/lib/adminApi'
 
+const listFormat = new Intl.ListFormat('en')
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const GONE = 'a deleted account'
 
@@ -38,7 +39,7 @@ export function AdminLog(): React.JSX.Element {
   const [isAll, setIsAll] = useState(false)
   const [notice, setNotice] = useState('')
   const load = useCallback(async (before: number | null): Promise<void> => {
-    const reply = await window.jay.admin.log(before)
+    const reply = await adminApi().log(before)
     setNotice(reply.ok ? '' : reply.message)
     if (!reply.ok) return
     setIsAll(reply.value.length < LOG_PAGE)
@@ -50,7 +51,7 @@ export function AdminLog(): React.JSX.Element {
       {notice && <p role="alert" className="mb-4 text-amber">{notice}</p>}
       {!events && !notice && <p className="text-mute">Loading…</p>}
       {events && (
-        <ul aria-label="Activity" className="divide-y divide-line border-y border-line">
+        <ul aria-label="Changes" className="divide-y divide-line border-y border-line">
           {events.map((event) => {
             const isAlert = ADMIN_ALERTS.includes(event.action)
             return (
@@ -76,7 +77,7 @@ export function AdminLog(): React.JSX.Element {
           Show older
         </Button>
       )}
-      <p className="mt-6 text-sm text-mute">What people do with JAY on their own computers isn’t here, because JAY never sends it. Sign-ins and security events of this computer are under Security.</p>
+      <p className="mt-6 text-sm text-mute">What people do with JAY on their own computers isn’t here, because JAY never sends it. Sign-ins to online accounts are under Security.</p>
     </>
   )
 }

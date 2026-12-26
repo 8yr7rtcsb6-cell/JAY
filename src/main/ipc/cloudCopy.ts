@@ -1,7 +1,8 @@
 import type { BrowserWindow } from 'electron'
-import { PASSWORD_LENGTH, type Credentials } from '@shared/cloudCopy'
-import { IPC } from '@shared/ipc'
+import type { Credentials } from '@shared/cloudCopy'
 import type { WorkReply } from '@shared/engineering'
+import { IPC } from '@shared/ipc'
+import { PASSWORD, passwordProblem } from '@shared/security'
 import { isRecord } from '../services/guards'
 import type { CloudCopy } from '../sync/cloudCopy'
 import { CloudCopyError } from '../sync/remote'
@@ -14,9 +15,9 @@ export function parseCredentials(value: unknown): Credentials {
   const { password } = value
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) throw new CloudCopyError('That isn’t an email address.')
   const create = value['create'] === true
-  if (password.length > PASSWORD_LENGTH.max || (create && password.length < PASSWORD_LENGTH.min)) {
-    throw new CloudCopyError(`Use a password of ${PASSWORD_LENGTH.min} to ${PASSWORD_LENGTH.max} characters.`)
-  }
+  if (password.length > PASSWORD.max * 4) throw new TypeError('Invalid sign-in')
+  const problem = create ? passwordProblem(password, email) : null
+  if (problem) throw new CloudCopyError(problem)
   return { email, password, create }
 }
 
