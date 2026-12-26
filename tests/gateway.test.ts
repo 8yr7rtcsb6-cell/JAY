@@ -23,6 +23,8 @@ function browser(ip = '198.51.100.1') {
     files: async () => new Response('page', { headers: { 'content-type': 'text/html' } }),
     visitor: () => ip,
     send: async (address, init) => {
+      // Cloudflare's own fetch refuses anything else, and only there.
+      expect(['follow', 'manual', undefined]).toContain(init?.redirect)
       const request = new Request(String(address), init)
       sent.push({ url: request.url, headers: request.headers })
       // Every visitor reaches the service from the same address.

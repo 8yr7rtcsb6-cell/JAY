@@ -131,7 +131,8 @@ export function createGateway({ project, files, visitor, key, send = fetch }: Ga
         'content-type': 'application/json', 'x-jay-device': deviceOf(request.headers.get('user-agent') ?? ''), 'x-jay-client': visitor(request),
         ...(key ? { 'x-jay-gateway': key } : {}), ...(token ? { authorization: `Bearer ${token}` } : {})
       },
-      body: JSON.stringify(input), redirect: 'error', signal: AbortSignal.timeout(30_000)
+      // Cloudflare knows no `error` here. An answer that leads elsewhere isn't JSON, so it fails below.
+      body: JSON.stringify(input), redirect: 'manual', signal: AbortSignal.timeout(30_000)
     })
     const reply: unknown = await response.json()
     if (!isRecord(reply)) return no(502, 'server')

@@ -1,6 +1,6 @@
-# JAY Mark I — Version 0.1.0
+# JAY Mark I — Version 0.2.0
 
-The first public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
+Public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
 
 > **This is a test version.** Nobody outside of the project has used it yet, and nobody has checked its security independently. Keep copies of work that matters. Don't rely on it for anything where a mistake could hurt someone.
 
@@ -23,11 +23,22 @@ The [user manual](USER_MANUAL.md) has the details.
 - **The Windows, macOS and ARM versions have never been started.** They were built on Linux. Only the Linux version for Intel and AMD was tried
 - **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
 - **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
+- **Nobody has signed in from a second physical computer yet.** The server is online and works over the internet, but it was only used from one computer
 - **It doesn't update itself**
 
 The full list is in [What is tested, and what isn't](TESTING.md).
 
-## Fixed and improved for this release
+## New in 0.2.0
+
+- **One account for all your computers.** Create it when JAY starts, and sign in with it anywhere. Your work stays where it is, unless you switch on the cloud copy
+- **A new first page,** with “Remember me”, a password you can show, and help for a forgotten one
+- **A web page** for your account and for JAY's administration, in any browser
+- **JAY's own server** for accounts, with Argon2id, limits against guessing, and sign-ins you can end from elsewhere
+- **For administrators:** security activity, system status, signing someone out everywhere and deleting an account
+
+**If you come from 0.1.0:** your work and your account on this computer stay as they are. Online sign-in and the cloud copy of 0.1.0 no longer work, because the server is new. Create an online account again under **Settings → Online account and plans**.
+
+## Fixed and improved in 0.1.0
 
 **Safety**
 

@@ -13,6 +13,8 @@ People can also connect paid services (Claude, ChatGPT, Gemini and others) with 
 - `npm test`: unit tests. One file: `npx vitest run tests/history.test.ts`
 - `npm run typecheck`
 - `npm run prices`: refresh the bundled price list for cloud models
+- `npm run build:web`: build the web page into `dist/web`, ready to upload
+- `npm run web`: serve that build on http://localhost:8788, with the same worker as online
 - `npm run licences`: write `docs/THIRD_PARTY.md` anew, after every change to the dependencies
 - `npm run package -- linux-x64 win32-x64`: build installers into `dist/`, after `npm run build`
 
@@ -21,8 +23,8 @@ JAY turns on Chromium's sandbox for every process, and that refuses to run as ro
 
 ## Principles
 
-1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. The account JAY opens with is local, free and needs no internet. Cloud services are an optional extra.
-2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. The cloud copy is contacted only after the user signs in. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
+1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. JAY opens with an account that can stay on one computer, is free and needs no internet. Cloud services are an optional extra.
+2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. JAY’s server is contacted only for an online account, and gets the library only after the user switches the cloud copy on. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
 3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
 4. **Few dependencies.** Prefer the platform or a small function to a new package.
 
@@ -47,12 +49,13 @@ src/main/       Node side.
   ultron/       ULTRON: what breaks, why, repairs of JAY's own code, recovery
   security/     Accounts on this computer, encryption, the security log and its checks
   memory/       The library: SQLite, versions, backups, search, recall, export
-  sync/         The optional cloud copy in Supabase: project, sign-in, merging
+  account/      The online account: signing in, the way in for both accounts (`portal.ts`), administration
+  sync/         Talking to JAY's server, and merging the optional cloud copy
   services/     JSON files, settings, checks for saved entries, system telemetry
   ipc/          Handler registration and input validation
 src/renderer/src/
   app/          App shell, section list
-  features/     security (signing in, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, skills, council, physics, projects,
+  features/     door (the first page, here and on the web), security (recovery code, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, skills, council, physics, projects,
                 memory, connections, settings, setup (first start), jay (right half), core (animated AI core), chat, voice
   components/   Reusable UI
   stores/       Zustand, one store per subject
@@ -60,7 +63,9 @@ src/renderer/src/
 resources/voice/  Bundled wake word and speech detection models, see its NOTICE.md
 resources/hands/  Bundled hand model, see its NOTICE.md
 resources/engineering/  The Python workers that run inside FreeCAD and Blender
-supabase/migrations/  The database: the cloud copy, and who may do what in JAY's administration
+src/web/        The web page: signing in, the account and the administration (`page/`), and the gateway that holds the cookie
+supabase/functions/jay/  JAY's server: accounts, sessions, limits, roles, the cloud copy
+supabase/migrations/  Its database
 docs/           What users read. Also shown in Settings → About and help
 packaging/      electron-builder with its own packages, icon and licence text
 scripts/        Prices, licences and installers
@@ -311,11 +316,11 @@ The answer streams back as `AssistantEvent`s and always ends in exactly one `don
 
 ### Cloud copy
 
-`library/jay.db` stays the library JAY works from. Supabase holds a copy behind the user's own sign-in, and everything must work without it.
+`library/jay.db` stays the library JAY works from. JAY's server holds a copy behind the user's own sign-in, and everything must work without it.
 
-- `sync/remote.ts` speaks plain HTTP to Auth and PostgREST. The project's address and publishable key in `project.ts` are public by design. A secret key must never be in the app. The refresh token lives in the vault, the password nowhere. The copy itself is readable for whoever runs the project, so don't call it end-to-end encrypted.
+- `sync/remote.ts` speaks HTTPS to the function `jay` and to nothing else. The project's address and publishable key in `shared/project.ts` are public by design. A secret key must never be in the app. The token lives in the vault, the password nowhere. The copy itself is readable for whoever runs the project, so don't call it end-to-end encrypted.
 - `sync/merge.ts` decides. `revision` comes from the database, and the table `synced` remembers what both sides agreed on. A push names the revision it is based on, so an old one is refused. If both sides changed, both are kept. Entries from a newer JAY are left alone and asked for again.
-- Row level security in `supabase/migrations` is what separates accounts. Test a change with two users and without one. Never change a migration that was applied; add a new one.
+- `private.push_items` and `pull` in the function take the account from the session, never from the request. The table is closed to the API. Test a change with two users and without one. Never change a migration that was applied; add a new one.
 - `stores/cloudCopy.ts` shows what came in, but never over something the user changed meanwhile, and not while a reply is being written.
 - Going back to a backup or deleting everything signs out first, so the copy can't undo it or be emptied by accident.
 
@@ -329,37 +334,52 @@ The answer streams back as `AssistantEvent`s and always ends in exactly one `don
 
 ### Online account
 
-Separate from the local account under Security, with its own password that Supabase keeps as a bcrypt hash. Optional. Professional and the cloud copy need one, everything else works without.
+One account for every computer, at JAY's own server: the edge function `supabase/functions/jay` with the tables in `private`. Optional. Professional and the cloud copy need one, everything else works without.
 
-- `main/account/account.ts` signs in with email or, through `browser.ts`, with Google and Apple: the user's own browser, PKCE, and a server on 127.0.0.1:47823 that only lives while someone is signing in. That address has to be on Supabase's list of redirect URLs, so don't change the port.
-- `SignIn` asks Supabase which services are on and disables the others. Google and Apple are switched on in the Supabase dashboard, not in the code. Their secrets stay there.
-- Signing in switches automatic copying off. An account must never send someone's library anywhere by itself.
-- A forgotten online password comes back through an email with the same PKCE server, waiting up to 15 minutes. Signing in online with the local account's email marks that email as confirmed, nothing more.
-- Signing out everywhere stops renewals. A pass that is already out works for up to an hour, and the interface says so.
-- Signing out leaves Community. Someone who picked a plan on another computer isn't asked again.
+- **Only the function reaches the database.** `service.ts` is `Request` in, `Response` out, so the tests run it on PGlite. `index.ts` is the only file that knows Deno. Row level security is on without any policy, and the API roles have no rights: Supabase's advisor lists that as information, on purpose.
+- **Passwords** are Argon2id (19 MiB, 3 rounds, `secrets.ts`), tokens and recovery codes SHA-256 of random bits. An unknown address takes as long as a wrong password. Nothing that was sent goes into a log or an error.
+- **Sessions** are rows. They end after half a day, or after 1, 7 or 30 unused days with "Remember me", and always after 180 days. A new password or a recovery ends all others.
+- **Limits** are counted in `private.take` before anything is checked: 5 tries for an address and place, then waits that double up to 15 minutes, and wider ones for a network and for an address from everywhere. A new open route needs a `take`.
+- **Supabase Auth only shows whose email it is** (`proofs.ts`): a link, Google or Apple, with PKCE. Its own record is deleted at once. Whoever confirms an address that someone else had registered gets the account without the old password and sessions.
+- **`main/account/portal.ts` is the way in on a computer.** It tries the account here first, so JAY opens offline, and asks the server otherwise. The password unlocks the work here, so a password changed elsewhere asks once for the old one. A new computer gets a local account with a code of its own.
+- **Signing in never moves work.** The cloud copy starts switched off on every computer, for every account.
+- `browser.ts` waits on 127.0.0.1:47823 for the link. That address is on Supabase's list of redirect URLs, so don't change the port.
+- Errors are codes, and `shared/online.ts` has the sentence for each, for the program and the page alike.
+- **Deploying:** a new migration first, then the function with all its files and `verify_jwt` off, because it checks its own tokens. Never change what a released JAY sends or gets; add to it.
+
+### The web page
+
+`src/web/page` shows `DoorPage`, `AdminView` and other parts of JAY, built by `web.vite.config.mts`. `lib/adminApi.ts` lets the same administration ask `window.jay` here and `/api` there.
+
+- **`gateway.ts` is the only thing that sees the token.** It keeps it in a `__Host-` cookie (HttpOnly, Secure, SameSite=Strict) and takes it out of every answer. The PKCE secret is in such a cookie too. Never hand either to the page.
+- A request needs the page's own origin, JSON and `x-jay-page`. Only the routes in `ROUTES` go through.
+- The page's policy allows nothing from elsewhere and nothing inline, so no `style` attributes in HTML and no `data:` files. React sets styles through the DOM, which is fine.
+- `worker.ts` runs on Cloudflare Pages, `scripts/web-server.mjs` runs the same build anywhere. `JAY_GATEWAY_KEY` lets the server believe which visitor it is. Without it, all visitors through Cloudflare's workers share a wider limit as well.
+
+Tests: `online.test.ts` (the server), `portal.test.ts` (the way in), `gateway.test.ts` (cookies, strangers, roles). `onlineServer.ts` runs the real function on the real migrations.
 
 ### Administration
 
 For whoever runs JAY's Supabase project. Not the administrator of one computer (Security), because anyone who installs JAY is that.
 
-- **The database decides.** `private.members` holds roles, grants and suspensions, `private.app` the settings for everyone, `private.admin_log` the record. The API can't reach that schema. Only `jay_access`, `jay_claim` and `jay_admin` are open to signed-in accounts, and each finds out who calls from their pass. A new action goes into `jay_admin`, below the role check, and below the password check when it changes something. Supabase's advisor warns about these three functions; that is on purpose.
+- **The database decides.** `private.members` holds roles, grants and suspensions, `private.app` the settings for everyone, `private.admin_log` the record. The function passes the session's account to `private.administer`. A new action goes in there, below the role check, and below the password check when it changes something. `ADMIN`, `PROFESSIONAL` and `COMMUNITY` are worked out in `private.standing_of`.
 - **Roles:** one owner, and administrators only the owner makes. Administrators look after ordinary users, never after each other, the owner or themselves.
-- **Setup and recovery** are the same: `private.new_owner_code()` in the dashboard's SQL editor makes a code for one use within an hour, and `jay_claim` takes it with a fresh password and a confirmed email. Only its hash is stored. A recovery takes every other role away. There is no other way to become the owner. Never add one, and never put a code, a password or a service key in the program.
-- **Every change** needs a password entered in the last five minutes, which the database reads from the pass (`amr`). `remote.prove` signs in anew for that. So the owner needs a password, not only Google or Apple.
+- **Setup and recovery** are the same: `private.new_owner_code()` in the dashboard's SQL editor makes a code for one use within an hour, and `private.claim` takes it with a fresh password. Only its hash is stored. A recovery takes every other role away. There is no other way to become the owner. Never add one, and never put a code, a password or a service key in the program.
+- **Every change** needs a password entered in the last five minutes, which the session remembers (`proved_at`, route `prove`). So the owner needs a password, not only Google or Apple. An administrator needs a confirmed email, because anyone can type someone else's.
 - `main/account/admin.ts` keeps the last answer in `standing.json`. It is asked at the start, every hour, after signing in and when someone opens their plan, never in local-only mode. A forged file opens features on that computer and nothing on the server.
 - `accessFor` puts the decision before everything else: suspended or taken away means Community, a grant means Professional, also once `CHARGING` is true. A grant counts for 30 days without hearing from the server. What is switched off is checked in `cloud.ts`, `npm.ts`, `cloudCopy.ts` and `requireMachines`, never for watching or stopping a machine, or for deleting.
-- Administrators see email, plan, dates and their own notes. Never add anything about people's work.
+- Administrators see email, plan, dates, devices, sign-ins with the first half of the network address, and their own notes. Never add anything about people's work.
 
-Tests: `administration.test.ts` runs the real migrations in PGlite, a Postgres inside the test process. `fakeSupabase.ts` puts the API around it.
+Tests: `administration.test.ts`, on the same server as `online.test.ts`.
 
 ### Plans
 
 JAY is meant to become freemium: Community (free) and Professional (£9.99 a month or £99.99 a year). **This release is free, Professional too.** The user picks a plan and gets its features, and nobody is charged. There is no payment code, on purpose.
 
 - `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence, limits and `CHARGING`, the one switch. `accessFor` works out what someone can use.
-- `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's `user_metadata`. Users can write both themselves, so a pick is only a wish: it counts while `CHARGING` is false and never afterwards. Never turn an old pick into a subscription.
+- `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's settings. Users can write both themselves, so a pick is only a wish: it counts while `CHARGING` is false and never afterwards. Never turn an old pick into a subscription.
 - Professional for nothing comes from the administration (`standing`), never from a file or a pick.
-- Payments later plug in at `subscription` in `createPlan`, and nowhere else. It must return only what was verified against the seller's signature, never something a file or the window claims, and remember it for offline use. Then set `CHARGING` to true and add a subscribe button to `PlanCards`.
+- Payments later write to `private.subscriptions`, from a function of their own that checks the seller's signature. JAY gets it with `standing`. Never take it from a file or the window. Then set `CHARGING` to true and add a subscribe button to `PlanCards`.
 - A paid period starts the moment the user confirms. Count every renewal from that first moment with `periodEnd(startedAt, billing, n)`, never from the previous end.
 - Never put behind a plan: watching, pausing, going on with or stopping a machine, approvals and other safety; opening, exporting or deleting the user's own work; privacy controls; personal API keys. Settings promises this to users.
 - What AI services charge is always the user's own cost. JAY never resells, marks up or bundles it.
@@ -369,7 +389,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 
 ### Releases
 
-This is **JAY Mark I, version 0.1.0**, the first public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.2.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.

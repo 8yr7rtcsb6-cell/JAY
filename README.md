@@ -1,6 +1,6 @@
 # JAY
 
-**JAY Mark I, version 0.1.0, public beta.** A desktop AI assistant that runs on your own computer. Free, open source, and it works offline. You open it with an account that exists only on your computer. You can add paid AI services with your own API keys if you like.
+**JAY Mark I, version 0.2.0, public beta.** A desktop AI assistant that runs on your own computer. Free, open source, and it works offline. One account opens it on all your computers, or stays on just one, as you like. You can add paid AI services with your own API keys if you like.
 
 It chats, listens and speaks, sees what you show it, builds in 3D with your hands or your words, designs exact parts, prepares files for 3D printers and other machines, helps with files and documents, and learns new skills.
 
@@ -31,9 +31,23 @@ npm install
 npm run dev
 ```
 
-The first time, you create an account on this computer and save its recovery code. Then a short setup walks you through the rest. For AI chat, install [Ollama](https://ollama.com/download).
+The first time, you create an account and save its recovery code. Then a short setup walks you through the rest. For AI chat, install [Ollama](https://ollama.com/download).
 
 `npm start` runs the finished version, `npm test` the tests, and `npm run prices` refreshes the list of what paid models cost. Architecture and conventions are in [CLAUDE.md](CLAUDE.md).
+
+## Build the web page
+
+It is for signing in and for the administration, from any browser.
+
+```bash
+npm run build:web
+```
+
+```bash
+npm run web
+```
+
+The first writes `dist/web`, the second shows it on http://localhost:8788. [Running JAY for others](docs/RUNNING_JAY.md) says how to put it online.
 
 ## Build the installers
 

@@ -1,13 +1,13 @@
 # User manual
 
-JAY Mark I, version 0.1.0, public beta.
+JAY Mark I, version 0.2.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
 ## First steps
 
-1. **Create your account.** It exists only on this computer. Pick a long password, because it encrypts your work
-2. **Save the recovery code** somewhere safe, such as a password manager. It is the only way in if you forget the password
+1. **Create your account,** or sign in if you have one from another computer. It can be for all your computers, or only for this one. Pick a long password, because it encrypts your work
+2. **Save the recovery code** somewhere safe, such as a password manager. It is the way back if you forget the password
 3. **Go through the setup.** It asks for your name and theme, an online account if you want one, privacy, a local AI model, voice and camera. You can skip any of it and run it again from Settings
 4. **Say hello** in the message box. Without an AI model, `/help`, `/time`, `/system` and building with words already work
 
@@ -31,7 +31,7 @@ The left half follows the navigation. The right half is always JAY. Drag the bar
 | Connections | API keys, cloud models, spending limits and usage |
 | Settings | AI services, limits, personality, voice, camera, gestures, themes, 3D quality, machines, shortcuts, memory, cloud copy, privacy, your account, online account and plans |
 | Security | For the administrator, behind the shield: activity, alerts, accounts and checks |
-| Administration | For the owner of JAY and their administrators: online accounts, plans, settings for everyone, activity |
+| Administration | For the owner of JAY and their administrators: online accounts, plans, settings for everyone, security, system status |
 
 These are the usual keys. You can change them in Settings.
 
@@ -390,7 +390,7 @@ Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite d
 
 ## Keep a cloud copy (optional)
 
-JAY can keep a copy of your library in a [Supabase](https://supabase.com) project, so your other computers have the same one. JAY itself still works from the file on your computer, also without the internet.
+JAY can keep a copy of your library on JAY's server, which runs at [Supabase](https://supabase.com), so your other computers have the same one. JAY itself still works from the file on your computer, also without the internet.
 
 First sign in under **Settings → Online account and plans**. Then switch on **Keep the copy up to date by itself** under **Settings → Cloud copy**, here and on your other computers. Signing in alone copies nothing.
 
@@ -416,10 +416,15 @@ Everything is under **Settings**:
 
 ## Who can open JAY
 
-You open JAY with an email address and password. This account lives on your computer only: nobody checks the address, and it needs no internet.
+You open JAY with an email address and password. When you create the account, you choose where it works:
+
+- **On all my computers:** JAY's server keeps your email address and a hash of the password, so you can sign in anywhere
+- **Only on this computer:** nothing leaves it, nobody checks the address, and it needs no internet
+
+On a computer you used before, both open without the internet. **Remember me** fills in your address the next time and keeps the online part signed in. JAY still asks for the password, because it unlocks your work.
 
 - **Your password encrypts your work:** conversations, projects, models, settings and API keys. JAY keeps only a hash made with Argon2id. You enter it each time JAY starts
-- **Save the recovery code.** It is the only way in if you forget your password. Nobody can reset it for you, not even the administrator
+- **Save the recovery code.** It is the way back if you forget your password. An email can reset an online account, but never unlock the work on a computer. Every computer has a code of its own for that
 - **JAY signs you out** after 30 minutes without anyone at the computer, and after 24 hours at the latest. Reminders and "Hey JAY" wait until you are back
 - **Others can have their own account.** They can't read your work, and you can't read theirs
 - **After five wrong passwords** there is a wait that grows to 15 minutes
@@ -429,9 +434,15 @@ The first account is the **administrator**. The shield at the top opens **Securi
 
 **What this doesn't stop:** someone who controls your computer's own user account, or malware on it, could change JAY itself. Keep the computer locked, updated and its disk encrypted.
 
-## Your online account
+## Your account on several computers
 
-An online account is for JAY Professional and the cloud copy. Everything in Community works without one. Sign in during setup or in **Settings → Online account and plans**, with Google, Apple or an email address. With an email address, Supabase sends you a link: click it (the page it opens may stay empty), then sign in.
+Install JAY on the other computer and sign in with the same email address and password. Your plan and rights come along. **Your projects, files and API keys don't:** they stay on the computer you made them on. To have the library on both, switch on the [cloud copy](#keep-a-cloud-copy-optional) on each.
+
+**Settings → Online account and plans** shows where you are signed in, and signs out a computer you lost. If your account is only on this computer, create an online one there. Community works without one. Professional and the cloud copy need it.
+
+- **A new password** counts everywhere. Your other computers are signed out, and each asks once for the old password to unlock its work
+- **You stay signed in online** for 30 days without use, or 7 or 1 if you choose so on the web page, and never longer than 180 days
+- **JAY's web page** has your account too, in any browser: devices, activity, password, recovery code and deleting the account. Your work isn't there. Whoever runs JAY tells you its address
 
 Then pick a plan. You can change it at any time.
 

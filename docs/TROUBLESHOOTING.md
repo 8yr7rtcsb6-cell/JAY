@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.1.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.2.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 
@@ -11,7 +11,10 @@ JAY Mark I, version 0.1.0, public beta. JAY tries to say what went wrong and wha
 
 ## I can't sign in
 
-- **Forgot your password?** Choose **Forgot password** and enter the recovery code. Without the password or the code, nobody can open your work, and nobody can reset it
+- **Forgot your password?** Choose **Forgot password?** and use a link in an email or your recovery code. That opens the account. Your work on each computer is locked with the password from before, so JAY asks for that one, or for the recovery code you saved on that computer. Without either, nobody can open the work there
+- **“Your password changed.”** You changed it on another computer. Enter the old one once, and from then on the new one opens both
+- **The email doesn't come.** Look in the spam folder. JAY never says whether an address has an account. While whoever runs JAY hasn't connected a mail server, no email arrives: use the recovery code
+- **“Couldn’t reach JAY’s server.”** Accounts that were used on this computer before still open. A new computer needs the internet once
 - **You have to wait?** After five wrong tries there is a pause that grows to 15 minutes. Closing JAY doesn't shorten it
 - **It says the computer's key can't be opened.** Unlock your keychain or keyring and try again, before you agree to a new key
 

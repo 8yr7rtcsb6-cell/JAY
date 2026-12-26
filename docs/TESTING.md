@@ -1,6 +1,6 @@
 # What is tested, and what isn't
 
-JAY Mark I, version 0.1.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
+JAY Mark I, version 0.2.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
 
 ## Simulated, not real
 
@@ -27,8 +27,11 @@ JAY Mark I, version 0.1.0, public beta. Everything here was checked by automatic
 - **A normal Ubuntu desktop.** It limits sandboxes more than the test container did. The `.deb` brings a rule for that, which was installed but never put to the test
 - **A real camera, microphone, loudspeaker or graphics card.** The camera and hand tracking were tried with recorded pictures, speech with recorded and computer-made voices
 - **Paid AI services with a real key.** Claude, ChatGPT, Gemini, Grok, DeepSeek, Mistral, Groq and OpenRouter were tried against stand-ins that answer as their documentation says
-- **Signing in with Google or Apple, and emails** for new accounts and forgotten passwords, against the real project
-- **The cloud copy and the administration with a real account.** The database rules were tested in a real Postgres, and are in place in the real project
+- **Signing in from a second physical computer.** The server is online and was used over the internet, but always from the one test computer, with separate installations and browsers in the place of other computers
+- **The web page at its final address.** It ran on the test computer, against the real server and in Cloudflare's own program for trying pages. Nobody has put it online yet
+- **Emails** to confirm an address or for a forgotten password, and **signing in with Google or Apple,** against the real project. A stand-in took their place
+- **Becoming the owner** in the real project. It was tried with the same database rules on the test computer. A temporary administrator was used in the real project, and deleted
+- **Browsers other than Chromium** for the web page
 - **Reminders, screen sharing and the system's credential store on Windows and macOS**
 - **3D models above about 500,000 triangles in the workspace.** They open, but the test computer couldn't draw them smoothly
 - **Payments.** There are none. This release is free
@@ -36,6 +39,7 @@ JAY Mark I, version 0.1.0, public beta. Everything here was checked by automatic
 ## Tried with the real thing
 
 - Accounts, encryption, recovery, the security log, and searches for readable text and keys on the disk
+- **Online accounts on the real server, over HTTPS:** creating one, signing in on two installations at once, signing one out, the recovery code, the wait after five wrong passwords, giving and taking Professional, ordinary users being refused everything an administrator may do, and a small cloud copy. From JAY itself and from the web page. The accounts used for it are deleted
 - Chat with small local models through Ollama, during development. For this release, a stand-in took Ollama's place
 - Modes, limits, the council, cancelling, and connections that fail halfway
 - Everything without internet, and local-only mode: no connection left the computer
@@ -49,4 +53,4 @@ JAY Mark I, version 0.1.0, public beta. Everything here was checked by automatic
 
 ## Not there yet
 
-Automatic updates, signed installers, an AppImage, designing CAD by voice, threads and lasting constraints in CAD, tool changes for mills, slicing for resin printers, Bambu Lab and GRBL machines, scanned PDFs, deleting an online account from inside JAY, and languages other than English for the interface.
+Automatic updates, signed installers, an AppImage, designing CAD by voice, threads and lasting constraints in CAD, tool changes for mills, slicing for resin printers, Bambu Lab and GRBL machines, scanned PDFs, deleting an online account from inside JAY (the web page can), two-factor sign-in, and languages other than English for the interface.
