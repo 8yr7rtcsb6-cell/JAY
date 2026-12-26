@@ -1,0 +1,374 @@
+import type { AccountState, LoginId } from './account'
+import type { CloudCopyResult, CloudCopyState, Credentials } from './cloudCopy'
+import type { Activity, ComputerChange, ComputerEvent, ComputerReply, ComputerState, DocumentInfo, FileAction, InstalledApp, ScreenPicture, ScreenSource, Task } from './computer'
+import type { ExportWhat, Folder, HistoryKind, ItemRef, LibraryChange, LibraryLoad, LibraryOverview, LibraryReply, SearchHit, SessionMark, Version } from './library'
+import type {
+  AssistantEvent,
+  AssistantRequest,
+  CloudChange,
+  CloudCheck,
+  CloudState,
+  CollectionName,
+  DownloadEvent,
+  Library,
+  ProviderStatus,
+  Settings,
+  Telemetry,
+  WindowAction
+} from './types'
+import type {
+  Asset,
+  AssetChange,
+  AssetDetails,
+  AssetFile,
+  AssetLibrary,
+  AssetReceipt,
+  AssetReply,
+  AssetUpload
+} from './assets'
+import type { CadBody, CadDesign, Clash, Cut, DrawnView, Measurement, Shifts, StepImport, Target } from './cad'
+import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } from './council'
+import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
+import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
+import type { Access, PlanChoice } from './plans'
+import type { CloudProviderId } from './providers'
+import type {
+  ListenMode,
+  Sound,
+  SpeakRequest,
+  VoiceDownload,
+  VoiceEvent,
+  VoiceFileId,
+  VoiceStatus
+} from './voice'
+
+/** Every channel that crosses the process boundary. Add new ones here first. */
+export const IPC = {
+  assistantSend: 'assistant:send',
+  assistantCancel: 'assistant:cancel',
+  assistantEvent: 'assistant:event',
+  councilRun: 'council:run',
+  councilCombine: 'council:combine',
+  councilEstimate: 'council:estimate',
+  councilCancel: 'council:cancel',
+  councilEvent: 'council:event',
+  providerStatus: 'provider:status',
+  modelDownload: 'model:download',
+  modelDownloadCancel: 'model:download-cancel',
+  modelDownloadEvent: 'model:download-event',
+  cloudState: 'cloud:state',
+  cloudConnect: 'cloud:connect',
+  cloudTest: 'cloud:test',
+  cloudDisconnect: 'cloud:disconnect',
+  cloudChange: 'cloud:change',
+  voiceStatus: 'voice:status',
+  voiceListen: 'voice:listen',
+  voiceSound: 'voice:sound',
+  voiceEvent: 'voice:event',
+  voiceSpeak: 'voice:speak',
+  voiceInstall: 'voice:install',
+  voiceInstallCancel: 'voice:install-cancel',
+  voiceInstallEvent: 'voice:install-event',
+  voiceRemove: 'voice:remove',
+  libraryLoad: 'library:load',
+  librarySave: 'library:save',
+  librarySession: 'library:session',
+  libraryFolders: 'library:folders',
+  libraryFile: 'library:file',
+  libraryPicture: 'library:picture',
+  libraryVersions: 'library:versions',
+  libraryVersion: 'library:version',
+  libraryKeep: 'library:keep-version',
+  libraryRemoveVersion: 'library:remove-version',
+  libraryRestore: 'library:restore',
+  libraryPurge: 'library:purge',
+  libraryWipe: 'library:wipe',
+  librarySearch: 'library:search',
+  libraryOverview: 'library:overview',
+  libraryExport: 'library:export',
+  libraryReveal: 'library:reveal',
+  backupMake: 'backup:make',
+  backupRestore: 'backup:restore',
+  backupRemove: 'backup:remove',
+  backupSave: 'backup:save',
+  backupOpen: 'backup:open',
+  assetsList: 'assets:list',
+  assetsAdd: 'assets:add',
+  assetsFinish: 'assets:finish',
+  assetsRead: 'assets:read',
+  assetsChange: 'assets:change',
+  assetsFolders: 'assets:folders',
+  assetsRemove: 'assets:remove',
+  assetsReveal: 'assets:reveal',
+  toolsStatus: 'tools:status',
+  toolsChoose: 'tools:choose',
+  toolsForget: 'tools:forget',
+  toolsCancel: 'tools:cancel',
+  toolsMesh: 'tools:mesh',
+  cadBuild: 'cad:build',
+  cadMeasure: 'cad:measure',
+  cadClashes: 'cad:clashes',
+  cadDraw: 'cad:draw',
+  cadExport: 'cad:export',
+  cadImport: 'cad:import',
+  forgeData: 'forge:data',
+  forgeAdd: 'forge:add',
+  forgeChange: 'forge:change',
+  forgeRemove: 'forge:remove',
+  forgeConnect: 'forge:connect',
+  forgeAsk: 'forge:ask',
+  forgeCancelAsk: 'forge:cancel-ask',
+  forgeForget: 'forge:forget',
+  forgeStatuses: 'forge:statuses',
+  forgePrinters: 'forge:printers',
+  forgeChoices: 'forge:choices',
+  forgePrepare: 'forge:prepare',
+  forgeCancelPrepare: 'forge:cancel-prepare',
+  forgeOpen: 'forge:open',
+  forgePath: 'forge:path',
+  forgeFile: 'forge:file',
+  forgeRemoveJob: 'forge:remove-job',
+  forgeStart: 'forge:start',
+  forgeAct: 'forge:act',
+  forgeSetPace: 'forge:set-pace',
+  forgeFindCamera: 'forge:find-camera',
+  forgeAllowCamera: 'forge:allow-camera',
+  forgePicture: 'forge:picture',
+  computerState: 'computer:state',
+  computerEvent: 'computer:event',
+  computerApps: 'computer:apps',
+  computerChange: 'computer:change',
+  computerAddFolder: 'computer:add-folder',
+  computerDecide: 'computer:decide',
+  computerAct: 'computer:act',
+  computerPick: 'computer:pick-documents',
+  computerActivity: 'computer:activity',
+  computerClear: 'computer:clear-activity',
+  computerUndo: 'computer:undo',
+  screenSources: 'screen:sources',
+  screenLook: 'screen:look',
+  screenShare: 'screen:share',
+  screenGlance: 'screen:glance',
+  settingsGet: 'settings:get',
+  settingsUpdate: 'settings:update',
+  summonTaken: 'settings:summon-taken',
+  planAccess: 'plan:access',
+  copyState: 'copy:state',
+  accountState: 'account:state',
+  accountLogins: 'account:logins',
+  accountSignIn: 'account:sign-in',
+  accountSignInWith: 'account:sign-in-with',
+  accountCancel: 'account:cancel',
+  accountSignOut: 'account:sign-out',
+  accountChoose: 'account:choose',
+  copySignOut: 'copy:sign-out',
+  copySync: 'copy:sync',
+  copyErase: 'copy:erase',
+  telemetryRead: 'telemetry:read',
+  windowAction: 'window:action'
+} as const
+
+/** The only surface the renderer sees, exposed as `window.jay`. */
+export interface JayApi {
+  platform: string
+  assistant: {
+    send(request: AssistantRequest): Promise<void>
+    cancel(requestId: string): Promise<void>
+    onEvent(listener: (event: AssistantEvent) => void): () => void
+  }
+  council: {
+    run(request: CouncilRequest): Promise<void>
+    /** Writes the final answer again from what the council already said. */
+    combine(session: CouncilSession): Promise<void>
+    /** What a council usually costs in US dollars. Null when a price is unknown. */
+    estimate(seating: CouncilSeating): Promise<number | null>
+    cancel(councilId: string): Promise<void>
+    onEvent(listener: (event: CouncilEvent) => void): () => void
+  }
+  provider: {
+    status(): Promise<ProviderStatus>
+    /** Asks Ollama to fetch a model. Progress arrives through onDownload. */
+    download(model: string): Promise<void>
+    cancelDownload(): Promise<void>
+    onDownload(listener: (event: DownloadEvent) => void): () => void
+  }
+  /** Paid services. There is no call that takes or returns an API key. */
+  cloud: {
+    state(): Promise<CloudState>
+    /** The main process reads the key from the clipboard itself. */
+    connect(provider: CloudProviderId): Promise<CloudCheck>
+    test(provider: CloudProviderId): Promise<CloudCheck>
+    disconnect(provider: CloudProviderId): Promise<CloudState>
+    change(change: CloudChange): Promise<CloudState>
+  }
+  voice: {
+    status(): Promise<VoiceStatus>
+    listen(mode: ListenMode): Promise<void>
+    /** Passes on the next piece of the microphone's sound: mono, 16 kHz. */
+    sound(samples: Float32Array): void
+    onEvent(listener: (event: VoiceEvent) => void): () => void
+    /** Turns one sentence into sound with a Piper voice. */
+    speak(request: SpeakRequest): Promise<Sound>
+    /** Downloads a speech model or voice. Resolves to false when it was cancelled. */
+    install(id: VoiceFileId): Promise<boolean>
+    cancelInstall(): Promise<void>
+    onInstall(listener: (progress: VoiceDownload) => void): () => void
+    remove(id: VoiceFileId): Promise<void>
+  }
+  library: {
+    load(): Promise<LibraryLoad>
+    /** Saves what changed. It is on the disk once this is done. */
+    save<Name extends CollectionName>(change: LibraryChange<Name>): Promise<void>
+    setSession(mark: SessionMark): Promise<void>
+    setFolders(folders: Folder[]): Promise<void>
+    file(items: ItemRef[], folder: string | null): Promise<void>
+    /** A small WebP picture. `at` is the `updatedAt` of what it shows. */
+    setPicture(item: ItemRef, picture: Uint8Array<ArrayBuffer>, at: number): Promise<void>
+    versions(item: ItemRef): Promise<LibraryReply<Version[]>>
+    /** The work as it was in that version. */
+    version(number: number): Promise<LibraryReply<Library[HistoryKind][number]>>
+    /** Null for one that JAY keeps by itself. */
+    keepVersion(item: ItemRef, label: string | null): Promise<LibraryReply<Version[]>>
+    removeVersion(number: number): Promise<LibraryReply<null>>
+    /** Out of the bin again. */
+    restore(item: ItemRef): Promise<LibraryReply<Library[CollectionName][number]>>
+    /** For good, also in the backups. */
+    purge(items: ItemRef[]): Promise<LibraryReply<null>>
+    /** The main process asks first. False when the user said no. Otherwise the window loads again. */
+    wipe(what: CollectionName | 'all'): Promise<LibraryReply<boolean>>
+    search(query: string): Promise<SearchHit[]>
+    overview(): Promise<LibraryOverview>
+    /** Asks where to save it. False when the user cancelled. */
+    export(what: ExportWhat): Promise<LibraryReply<boolean>>
+    backUp(): Promise<LibraryReply<null>>
+    /** Goes back to a backup and opens JAY again with it. */
+    goBackTo(name: string): Promise<LibraryReply<null>>
+    removeBackup(name: string): Promise<LibraryReply<null>>
+    /** A full backup, with all 3D models, to a place the user picks. */
+    saveBackup(): Promise<LibraryReply<boolean>>
+    openBackup(): Promise<LibraryReply<boolean>>
+    /** Opens the folder with the library. */
+    reveal(): Promise<void>
+  }
+  /** Imported 3D models. The window hands over bytes and never learns where files are. */
+  assets: {
+    list(): Promise<AssetLibrary>
+    /** Checks and stores the files. Follow with `finish`, or with `remove` when they can't be opened. */
+    add(upload: AssetUpload): Promise<AssetReply<AssetReceipt>>
+    finish(details: AssetDetails): Promise<AssetReply<Asset>>
+    read(id: string): Promise<AssetReply<AssetFile[]>>
+    change(change: AssetChange): Promise<AssetLibrary>
+    setFolders(folders: string[]): Promise<AssetLibrary>
+    remove(id: string): Promise<AssetLibrary>
+    /** Shows the original file in the system's file manager. */
+    reveal(id: string): Promise<void>
+  }
+  /** FreeCAD and Blender, when the user has them. Each job runs in a program of its own. */
+  tools: {
+    /** `fresh` looks again instead of using what is known. */
+    status(fresh?: boolean): Promise<ToolStatus[]>
+    /** Opens the system's file dialog. The window can't name a program itself. */
+    choose(tool: ToolId): Promise<ToolStatus[]>
+    forget(tool: ToolId): Promise<ToolStatus[]>
+    cancel(tool: ToolId): Promise<void>
+    /** Changes triangle models with Blender. They go in and come out as binary STL in millimetres. */
+    mesh(step: MeshStep, meshes: Uint8Array[]): Promise<WorkReply<MeshResult>>
+  }
+  /** Exact CAD with FreeCAD. A design is data, see `shared/cad.ts`. */
+  cad: {
+    build(design: CadDesign, cut: Cut | null): Promise<WorkReply<CadBody[]>>
+    /** `cut` is the section the picks were made in. */
+    measure(design: CadDesign, cut: Cut | null, targets: [Target, Target]): Promise<WorkReply<Measurement>>
+    clashes(design: CadDesign): Promise<WorkReply<Clash[]>>
+    draw(design: CadDesign, cut: Cut | null, shifts: Shifts): Promise<WorkReply<DrawnView[]>>
+    exportStep(design: CadDesign): Promise<WorkReply<Uint8Array<ArrayBuffer>>>
+    importStep(bytes: Uint8Array): Promise<WorkReply<StepImport>>
+  }
+  /** Machines and the files made for them, see `shared/forge.ts`. */
+  forge: {
+    data(): Promise<WorkReply<ForgeData>>
+    add(machine: MachineDraft): Promise<WorkReply<ForgeData>>
+    change(id: string, machine: MachineDraft): Promise<WorkReply<ForgeData>>
+    remove(id: string): Promise<WorkReply<ForgeData>>
+    /** The main process reads the key from the clipboard itself, as for paid services. */
+    connect(id: string): Promise<WorkReply<ForgeData>>
+    /** The owner says yes in OctoPrint itself. */
+    ask(id: string): Promise<WorkReply<ForgeData>>
+    cancelAsk(): Promise<WorkReply<void>>
+    forget(id: string): Promise<WorkReply<ForgeData>>
+    statuses(): Promise<WorkReply<MachineStatus[]>>
+    printers(): Promise<WorkReply<SlicerPrinter[]>>
+    choices(printer: string): Promise<WorkReply<SlicerChoices>>
+    /** Makes a file for one machine from a binary STL in millimetres, Z up. */
+    prepare(request: { machine: string; name: string; recipe: Recipe; stl: Uint8Array }): Promise<WorkReply<ForgeData>>
+    cancelPrepare(): Promise<WorkReply<void>>
+    /** Checks a file from elsewhere, such as from CAM software. */
+    open(machine: string, name: string, file: Uint8Array): Promise<WorkReply<ForgeData>>
+    /** The path of the tool, read from the file itself. */
+    path(job: string): Promise<WorkReply<ToolPath>>
+    file(job: string): Promise<WorkReply<Uint8Array<ArrayBuffer>>>
+    removeJob(job: string): Promise<WorkReply<ForgeData>>
+    /** Real machines start only after a person said yes in a dialog that the window can’t reach. */
+    start(request: { machine: string; job?: string; program?: string; checks: StartCheck[] }): Promise<WorkReply<ForgeData>>
+    /** `press` and `release` exist only for simulated machines. */
+    act(id: string, action: 'pause' | 'resume' | 'stop' | 'press' | 'release'): Promise<WorkReply<ForgeData>>
+    setPace(id: string, pace: number): Promise<WorkReply<void>>
+    /** Where the machine says its camera is. Seeing it still has to be allowed. */
+    findCamera(id: string): Promise<WorkReply<string>>
+    allowCamera(id: string, address: string): Promise<WorkReply<ForgeData>>
+    /** One picture from a camera the user allowed. The window never learns how to reach it. */
+    picture(id: string): Promise<WorkReply<Uint8Array<ArrayBuffer>>>
+  }
+  /** Apps, files, reminders and the screen. The window can ask and answer, but never names a path or a program. */
+  computer: {
+    state(): Promise<ComputerState>
+    apps(): Promise<ComputerReply<InstalledApp[]>>
+    change(change: ComputerChange): Promise<ComputerReply<null>>
+    /** Opens the system's folder dialog. False when the user cancelled. */
+    addFolder(change: boolean): Promise<ComputerReply<boolean>>
+    /** Answers an offer. The main process kept what it is about. */
+    decide(id: string, yes: boolean): Promise<Task>
+    act(ref: string, action: FileAction): Promise<ComputerReply<null>>
+    pickDocuments(): Promise<ComputerReply<DocumentInfo[]>>
+    activity(): Promise<Activity[]>
+    clearActivity(): Promise<ComputerReply<null>>
+    undo(id: string): Promise<ComputerReply<null>>
+    screens(): Promise<ComputerReply<ScreenSource[]>>
+    look(id: string): Promise<ComputerReply<ScreenPicture>>
+    /** Null ends it. */
+    share(id: string | null): Promise<ComputerReply<null>>
+    glance(): Promise<ComputerReply<ScreenPicture | null>>
+    onEvent(listener: (event: ComputerEvent) => void): () => void
+  }
+  /** The library's copy in the user's Supabase account. It needs the user’s account. */
+  cloudCopy: {
+    state(): Promise<WorkReply<CloudCopyState>>
+    signOut(): Promise<WorkReply<CloudCopyState>>
+    sync(): Promise<WorkReply<CloudCopyResult>>
+    /** Asks in a system dialog. False when the user said no. */
+    erase(): Promise<WorkReply<boolean>>
+  }
+  settings: {
+    get(): Promise<Settings>
+    update(patch: Partial<Settings>): Promise<Settings>
+    /** Whether another program already has the shortcut that brings JAY to the front. */
+    summonTaken(): Promise<boolean>
+  }
+  /** The user's JAY account. The window sends a password but never gets a sign-in back. */
+  account: {
+    state(): Promise<WorkReply<AccountState>>
+    /** The services that are switched on. Asks Supabase. */
+    logins(): Promise<WorkReply<LoginId[]>>
+    signIn(credentials: Credentials): Promise<WorkReply<AccountState>>
+    /** Opens the user's browser and waits for up to five minutes. */
+    signInWith(login: LoginId): Promise<WorkReply<AccountState>>
+    cancel(): Promise<void>
+    signOut(): Promise<WorkReply<AccountState>>
+    /** Picks a plan. Nothing is ever charged for it. */
+    choose(choice: Pick<PlanChoice, 'plan' | 'billing'>): Promise<WorkReply<AccountState>>
+  }
+  /** What the user's plan includes. */
+  plan: { access(): Promise<Access> }
+  telemetry: { read(): Promise<Telemetry> }
+  window: { action(action: WindowAction): Promise<void> }
+}

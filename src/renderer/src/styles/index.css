@@ -1,0 +1,321 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-abyss: #050c1c;
+  --color-hull: #0a1730;
+  --color-raised: #10213f;
+  --color-line: #1b3158;
+  --color-ink: #dce9f8;
+  --color-mute: #8ba3c4;
+  --color-cyan: #38e1ff;
+  --color-amber: #ffb65c;
+  --color-bright: #ffffff;
+
+  --font-sans: 'Saira Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'DejaVu Sans Mono', Menlo, monospace;
+}
+
+/*
+ * The themes from `shared/look.ts`. `cyan` is the name of the accent, whatever its colour. The core
+ * draws light on a canvas, so it gets its colours as plain numbers.
+ */
+:root {
+  --core-main: 56 225 255;
+  --core-deep: 58 122 255;
+  --core-bright: 214 248 255;
+  --core-adds: 1;
+  color-scheme: dark;
+}
+
+/* So that Midnight's sample has its colours in every other theme too. */
+[data-sample='midnight'] {
+  --color-abyss: #050c1c;
+  --color-raised: #10213f;
+  --color-line: #1b3158;
+  --color-cyan: #38e1ff;
+}
+
+:root[data-theme='graphite'],
+[data-sample='graphite'] {
+  --color-abyss: #0e1012;
+  --color-hull: #17191d;
+  --color-raised: #22252b;
+  --color-line: #363b44;
+  --color-ink: #e6e9ee;
+  --color-mute: #a0a7b3;
+  --color-cyan: #a9cdf0;
+  --core-main: 169 205 240;
+  --core-deep: 104 128 160;
+  --core-bright: 238 246 255;
+}
+
+:root[data-theme='aurora'],
+[data-sample='aurora'] {
+  --color-abyss: #04130f;
+  --color-hull: #08201a;
+  --color-raised: #0f3028;
+  --color-line: #1c483d;
+  --color-ink: #dcf3ea;
+  --color-mute: #8bb5a6;
+  --color-cyan: #4ff0b4;
+  --core-main: 79 240 180;
+  --core-deep: 34 150 160;
+  --core-bright: 220 255 240;
+}
+
+:root[data-theme='dusk'],
+[data-sample='dusk'] {
+  --color-abyss: #0f0a1f;
+  --color-hull: #191230;
+  --color-raised: #261c46;
+  --color-line: #3b2d66;
+  --color-ink: #ebe5fa;
+  --color-mute: #a99dcb;
+  --color-cyan: #c3a5ff;
+  --core-main: 195 165 255;
+  --core-deep: 118 84 240;
+  --core-bright: 243 236 255;
+}
+
+:root[data-theme='daylight'],
+[data-sample='daylight'] {
+  --color-abyss: #f3f7fc;
+  --color-hull: #ffffff;
+  --color-raised: #e1eaf5;
+  --color-line: #c3d2e5;
+  --color-ink: #12233c;
+  --color-mute: #4c627f;
+  --color-cyan: #00688c;
+  --color-amber: #944c00;
+  --color-bright: #000000;
+  --core-main: 0 132 176;
+  --core-deep: 60 110 214;
+  --core-bright: 0 88 122;
+  --core-adds: 0;
+  color-scheme: light;
+}
+
+:root[data-theme='contrast'],
+[data-sample='contrast'] {
+  --color-abyss: #000000;
+  --color-hull: #000000;
+  --color-raised: #1f1f1f;
+  --color-line: #8c8c8c;
+  --color-ink: #ffffff;
+  --color-mute: #d9d9d9;
+  --color-cyan: #5cf0ff;
+  --color-amber: #ffc46b;
+  --core-main: 92 240 255;
+  --core-deep: 70 150 255;
+  --core-bright: 255 255 255;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* clip and not hidden, because a hidden page can still be scrolled by the browser itself. */
+  html {
+    overflow: clip;
+  }
+
+  body {
+    overflow: clip;
+    background: var(--color-abyss);
+    color: var(--color-ink);
+    user-select: none;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-cyan) 35%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@utility animate-enter {
+  animation: enter 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Controls that float over the camera or the 3D workspace. */
+@utility glass {
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--color-hull) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+@utility field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-abyss);
+  padding: 0.5rem 0.75rem;
+  outline: none;
+  transition: border-color 150ms;
+
+  &:focus {
+    border-color: var(--color-cyan);
+  }
+
+  &:disabled {
+    color: var(--color-mute);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* The same, for whoever asks for it only in JAY. */
+:root[data-calm='true'] :is(*, ::before, ::after) {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+}
+
+/* Areas of the frameless window that move it when dragged. */
+@utility drag {
+  -webkit-app-region: drag;
+}
+
+@utility no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@utility font-wide {
+  font-stretch: 125%;
+}
+
+/* Replies arrive as Markdown, so their elements are styled here. */
+@layer components {
+  .prose-jay {
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    user-select: text;
+
+    > * + * {
+      margin-top: 0.8em;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      margin-top: 1.3em;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    h1 {
+      font-size: 1.3em;
+    }
+
+    h2 {
+      font-size: 1.15em;
+    }
+
+    strong {
+      font-weight: 650;
+      color: var(--color-bright);
+    }
+
+    a {
+      color: var(--color-cyan);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    ul,
+    ol {
+      padding-left: 1.3em;
+    }
+
+    ul {
+      list-style: disc;
+    }
+
+    ol {
+      list-style: decimal;
+    }
+
+    li + li {
+      margin-top: 0.3em;
+    }
+
+    li::marker {
+      color: var(--color-mute);
+    }
+
+    blockquote {
+      padding-left: 1em;
+      border-left: 1px solid var(--color-line);
+      color: var(--color-mute);
+    }
+
+    code {
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+      background: var(--color-raised);
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+    }
+
+    pre code {
+      padding: 0;
+      background: none;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 0.45em 1em 0.45em 0;
+      border-bottom: 1px solid var(--color-line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th:empty {
+      display: none;
+    }
+
+    td:first-child {
+      min-width: 6.5em;
+      color: var(--color-mute);
+    }
+  }
+}

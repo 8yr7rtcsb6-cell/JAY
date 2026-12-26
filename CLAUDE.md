@@ -1,0 +1,360 @@
+# JAY
+
+A local-first desktop AI assistant: Electron, React, TypeScript (strict) and Tailwind CSS 4.
+The AI runs on the user's own machine: Ollama for chat, whisper.cpp for speech to text, Piper voices for speech.
+People can also connect paid services (Claude, ChatGPT, Gemini and others) with their own API keys.
+
+## Commands
+
+- `npm install`: install dependencies and the Electron binary
+- `npm run dev`: launch the app with hot reload (restart it after changing `src/main` or `src/preload`)
+- `npm run build`: typecheck and build into `out/`
+- `npm start`: build and launch the production version
+- `npm test`: unit tests. One file: `npx vitest run tests/history.test.ts`
+- `npm run typecheck`
+- `npm run prices`: refresh the bundled price list for cloud models
+
+Run `npm run build` and `npm test` before calling work finished. For visual changes, launch the app and look.
+In a container running as root, launch with `xvfb-run -a npm run dev -- --noSandbox`. Never put that flag in a script or the source.
+
+## Principles
+
+1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or account may be required for any core feature. Cloud services are an optional extra.
+2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. The cloud copy is contacted only after the user signs in. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
+3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
+4. **Few dependencies.** Prefer the platform or a small function to a new package.
+
+## Architecture
+
+```
+src/shared/     Types, IPC contract, defaults. Imports nothing from the other folders.
+src/preload/    Exposes the JayApi contract as window.jay. No logic.
+src/main/       Node side.
+  assistant/    Routes messages: "/command" to a skill, the rest to the AI provider
+    providers/  AI backends: ChatProvider (ollama.ts)
+    skills/     Local commands that implement Skill
+  voice/        Speech: wake word, listening, Whisper, Piper, downloads
+  council/      JAY Council: the steps, prompts and how much each model reads
+  cloud/        Paid services: key vault, adapters, prices, spending limits, usage
+  computer/     Applications, files, documents, websites, reminders and screen: permissions, offers, activity log
+  assets/       3D asset library: checks, exact copies of the originals
+  engineering/  FreeCAD, Blender and OrcaSlicer: finding them, one process per job, STEP originals
+  forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
+  memory/       The library: SQLite, versions, backups, search, recall, export
+  sync/         The optional cloud copy in Supabase: project, sign-in, merging
+  services/     JSON files, settings, checks for saved entries, system telemetry
+  ipc/          Handler registration and input validation
+src/renderer/src/
+  app/          App shell, section list
+  features/     stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, council, physics, projects,
+                memory, connections, settings, setup (first start), jay (right half), core (animated AI core), chat, voice
+  components/   Reusable UI
+  stores/       Zustand, one store per subject
+  lib/          Helpers, and physics/ with the simulation
+resources/voice/  Bundled wake word and speech detection models, see its NOTICE.md
+resources/hands/  Bundled hand model, see its NOTICE.md
+resources/engineering/  The Python workers that run inside FreeCAD and Blender
+supabase/migrations/  The database of the cloud copy
+tests/          Vitest
+```
+
+### Layout
+
+`SplitView` divides the window. The left half follows the navigation, the right half is always `JayPanel`.
+Dashboard, Vision and Studio are views of one `Stage`: the camera with the transparent 3D canvas on top.
+Switching between them fades layers, so keep them in the same component. The other sections use `Page`.
+
+### 3D workspace
+
+`stores/studio.ts` owns the scene (`objects` and `light`), the selection and undo. `WorkspaceLayer` draws it with React Three Fiber. `shared/scene.ts` has the types, `stage/tree.ts` the hierarchy as pure functions.
+
+- Every object has a `parentId`, and its position, rotation and scale are seen from that parent. `attach` changes the parent without moving the object. `repairTree` runs on load, because a circle would make objects vanish.
+- **One action is one step to undo.** The gizmo changes only the drawing while dragging and tells the store once at the end. Sliders and colour pickers are merged by `gradual()`. Typed values never are.
+- The canvas draws on demand (`frameloop="demand"`), so an idle workspace costs nothing. Whatever changes three.js directly must call `invalidate()`.
+- The canvas is transparent. `ShadowFloor` shows nothing but shadows, so they also fall on the camera picture. It changes a three.js shader, so look at shadows after updating three.js. Keep `scene.background` empty.
+- A single shape snaps to the grid. Groups and several objects move by whole steps, because their middle is rarely on it.
+- Only the first four lamps cast shadows. Each shadow map takes one of the 16 textures a material can count on.
+- Geometry is shared through `geometryFor` and never disposed.
+- `@react-three/drei` is left out on purpose. It brings a second MediaPipe and much more, for controls that three.js already has in `three/addons`.
+- Units are millimetres with Y up. STL export turns the model Z up, GLB export converts to metres. Lamps aren't exported.
+- Edits to the scene are saved to the open project automatically by `stores/projects.ts`.
+
+### Physics
+
+A sandbox on the scene of the open project. `shared/physics.ts` has the set-up that is saved with it, `lib/physics/` the calculation without any React, `stores/physics.ts` the recording and playback, `features/physics/` the interface.
+
+- **Never let it look like an engineering analysis.** The notice is always visible while the section is open, exports start with `EDUCATIONAL`, and the persona says the same. Don't add stress, safety factors or words such as "verified", "safe" or "certified". Results that can't be trusted say why.
+- `planFor` turns the scene into a plain plan, `simulate` runs that plan with Rapier in `worker.ts`, and only the worker may import Rapier, because it is 4.7 MB.
+- **The run is recorded, then played.** Time 0 is the set-up and the only moment that can be edited. Playback sets matrices directly and never touches the scene store, so it can't end up in undo or in a saved project.
+- Units are mm, g and s, so a newton is `NEWTON` (1e6). Angles are radians in data and degrees or rpm on screen.
+- Every set-up change goes through `setPhysics`, so it is one step to undo. Deleting an object drops its links and events, duplicating copies them.
+- Collision shapes come from `solidOf`. Moving meshes become one convex hull, and the interface says so. Keep hulls at few corners: rings and gears have many pieces, and contacts between them cost the most.
+- `book.ts` compares a run with a formula. Add a case only when the formula really applies to the whole set-up.
+
+### 3D assets
+
+Dropped files → `lib/models/gather.ts` (finds what belongs together) → main `assets/check.ts` (structure) → `assets/store.ts` (copy) → `lib/models/load.ts` and `normalise.ts` (parse) → preview → library. `stores/assets.ts` runs the steps and holds opened models.
+
+- **Originals are never written to.** `userData/assets/<id>/original` holds the exact bytes, read-only, and `read` compares their SHA-256 every time. An import that can't be opened is removed again.
+- **Check before parsing.** The three.js loaders trust the counts in a file. A new format or glTF feature needs a check in `check.ts` first, with a broken file in `tests/assets.test.ts`.
+- **Order is a contract.** A scene object of kind `mesh` points to `source: { asset, mesh, scale, up }`, and `mesh` is a position in what `normalise` returns. Changing which bodies it returns, or their order, breaks saved projects.
+- `bake` turns a body into millimetres with Y up, so an imported object has scale 1 like a shape, and the gizmo, hands and inspector need no special case. Ask `geometryOf` and `sizeOf` in `stage/body.ts`, and `isSolid`. `isShape` means built-in shapes only.
+- An object stores only the material fields the panel shows. `dress` puts them on a copy of the file's material, which keeps textures and the rest.
+- Large bodies have a search tree (`three-mesh-bvh`), because hand tracking looks for objects many times a second.
+
+### CAD and Blender
+
+`stores/cad.ts` → `window.jay.cad` → `engineering/workshop.ts` → `runner.ts` → `freecad_worker.py`. Both programs are optional: without them everything else works, and the interface says what is missing.
+
+- **A CAD design is data, a mesh is triangles.** `CadDesign` in `shared/cad.ts` is a list of features with numbers, and FreeCAD builds all of it again after each change. What lands in the workspace is a mesh, and `made` on its asset says which design it came from. Never call a mesh a CAD design.
+- **Workers get data, never code.** A job is a `job.json` with a task from a fixed list. Validate with `parseDesign` or `parseMeshStep` in the main process, and let the worker refuse what it doesn't know. No macros, expressions, file names or Python from anywhere.
+- **One process per job,** in an empty folder under `userData/jobs`, with a bare environment, a time limit and its own process group, so a hang takes nothing along. `guard.py` runs first and closes network and programs for Python. It doesn't cover the C++ side, so don't promise a full sandbox.
+- STEP originals are kept exactly, read-only and with a checksum, like assets. Their bodies become a `body` feature.
+- Worker errors are codes. `results.ts` and `workshop.ts` turn them into sentences and point to the part and step.
+- FreeCAD and the CAD view have Z up, the workspace has Y up. `glbOf` and `meshTools.ts` turn between them. Rotations go around the fixed X, then Y, then Z axis, in the worker and in `lib/cad/place.ts` alike.
+- `cad/viewer.ts` keeps the order of faces and edges from FreeCAD, because a pick is a position in that list. Edges for a fillet are picked from the part as it was before it (`beforeFeature`) and saved as places, not as positions.
+- Tests with the real programs run when they are on the `PATH` and are skipped otherwise. Run them after changing a worker.
+
+### Forge
+
+`stores/forge.ts` → `window.jay.forge` → `forge/forge.ts`, which holds the machines, files and log and owns every rule below. `shared/forge.ts` has the types and `checkJob`, which the window shows and the main process enforces.
+
+- **A person starts every real machine.** `askPerson` in `forge.ts` is the only way, for a start and for going on. It opens a dialog of the operating system, which the window can't answer. Never add a setting, a shortcut or a remembered yes. Afterwards machine, file and checksum are checked again, and `approve` is asked anew every time.
+- **No AI near machines.** Nothing in `assistant/`, `council/`, `voice/`, `shared/workspace.ts`, the chat, voice or hands may import or call Forge. A test reads the source to make sure. JAY's generators are plain code with fixed recipes (`RECIPES`), and no model may write or edit G-code.
+- **Never clear what stopped a machine.** No code for resetting a fault, unlocking a protective stop, releasing brakes, homing, powering on or restarting firmware. Faults are shown with words that send the user to the machine. Never call Pause or Stop an emergency stop. The simulator has one, because it is the machine.
+- **Trust the file, not its maker.** `readGcode` reads every line of every file, also OrcaSlicer's and JAY's own, and `rules.ts` refuses codes that change limits, settings or run other files. Unknown codes are shown to the user. Refuse a line that can't be read rather than skip it.
+- A file belongs to one machine and is stored with its SHA-256. `layers` and `carry` files are `simulationOnly`.
+- Every link in `forge/links/` uploads without starting, checks what the machine has ready, then starts. States that aren't known are never `idle`. A machine that is still pausing is `busy`, because OctoPrint ignores being told to go on.
+- `http.ts` reaches only addresses on the user's own network, checked after looking up the name, and follows no redirects.
+- A camera is allowed for one exact address, and changing the machine's address takes that and the key away. Pictures go to the window only.
+- `slicer.ts` gives OrcaSlicer complete settings in an empty folder. `presets.ts` leaves out scripts and print servers (`LEFT_OUT`).
+- Reading and writing G-code runs in a worker thread (`compute.ts`). `generate.ts` keeps the mill out of the model, and the tests measure that. Run them after any change there.
+- PrusaLink, Moonraker, Duet and Universal Robots were written from their documentation and are tested against stand-ins. Say so until somebody has tried a real one.
+
+### Building with words
+
+`chat.ask` is the way in for typed and spoken messages. `lib/runStageCommand.ts` tries the grammar in `lib/stageCommands.ts` first. If that says null and `lib/buildRequest.ts` sees a possible instruction, `chat.send` adds the scene (`lib/workspaceView.ts`), and `assistant/planner.ts` asks a model for commands. They come back as a `build` event, and `studio.run` carries them out.
+
+- **Never run what a model writes.** No `eval`, no scripts, no formulas, no new command that takes code, a path or an address. A model only fills in data for `COMMANDS` in `shared/workspace.ts`.
+- **One gate.** Commands from the grammar and from a model go through `parseCommands`, which refuses unknown fields and numbers out of range. The main process checks a plan, and the window checks it again. `runCommands` in `stage/commands.ts` is a pure function that does everything or throws a `Refusal`, so a request is one step to undo or nothing.
+- **At most two requests per plan:** one attempt and one correction. They share the question's `QuestionSpend`, and only a limit hands over to another model. Pictures never go along.
+- A model knows objects as `o1`, `o2` and so on. Real ids stay in the window. Names in the scene are data from files and people, so the prompt calls them labels.
+- Report what `runCommands` did, never what the model claims.
+- Ollama writes required fields in alphabetical order, then optional ones. Small models can't go back, so name a field so that what is decided first comes first. That is why it is `analysis`, `answer`, `commands`.
+- Sizes and places come from `stage/bounds.ts`, which is exact for turned objects too. "Tall" means as seen in the scene, or the object's own side when it is turned by an odd angle.
+- An exploded view sets `home` on each part, in the parent's coordinates. Whatever changes a parent has to carry `home` along, as `attach` does.
+- A grammar rule must match the whole sentence, or questions to the AI get swallowed. Add sentences it must ignore to the tests as well.
+- In Council Mode the local model plans. If the message was an ordinary question after all, `aside` hands it to the council.
+
+### Models
+
+- Through Ollama, JAY only offers models that chat on this computer. `ollama.ts` hides cloud models and embedding models, and `isModelName` refuses cloud names. Keep it that way.
+- `assistant/downloads.ts` runs one download at a time through Ollama. A cancelled download continues where it stopped.
+- `Try again` replaces the last exchange, so it also works for comparing models.
+
+### Modes
+
+`settings.mode` decides who may answer. The interface shows it, the main process enforces it.
+
+- **Eco:** local models only. `providers/router.ts` refuses every cloud request, whoever makes it. This is the default.
+- **Smart:** `assistant/smart.ts` reads the question with plain rules, never with a model, and picks the cheapest candidate that is strong enough. Candidates are the local models and `smart.authorised`. `smart.pinned` fixes one model instead.
+- **Council:** the chat hands the message to JAY Council. The chat message and the council share one id, and `followCouncil` in `stores/chat.ts` copies the final answer over.
+- **Fallback** happens only on a `ProviderError` with code `limit`, only before any text, and only as `smart.fallback` allows. Each candidate is tried once. In a council only a local model steps in, because other services may not have been seated.
+
+### Cloud services
+
+`providers/router.ts` sends a request to Ollama or to `cloud/cloud.ts`. Cloud models have ids like `anthropic::claude-opus-5-6` (`shared/providers.ts`), and people see `modelLabel(id)`.
+
+- **Never use a cloud model without permission.** The user picks it, seats it or authorises it for Smart Mode. JAY Council seats only local models until the user picks another.
+- **The interface always says when a chat leaves the computer.** Saved memories stay behind unless `shareMemories` is on.
+- **Limits are enforced before sending.** `planReply` caps the reply so its worst case fits the budget, and `reserved` counts replies that are still running. Keep reading the budget and reserving from it in one step, without an `await` between.
+- `caps` limit the cost of one question and the requests per day and minute. Requests of one question share a `QuestionSpend`. `requests.json` holds send times only.
+- No client may retry by itself (`maxRetries: 0`), or requests go uncounted.
+- A model without a known price can't be used while a limit applies. Never guess a price.
+- Every reply that reached the provider is recorded, also when it was stopped. `usage.json` holds counts and money, never text.
+- `prices.json` is generated from LiteLLM's MIT-licensed list. Don't edit it by hand.
+
+### JAY Council
+
+`council/council.ts` runs four steps: every seat answers alone, then the critiques and the chair's comparison, then the chair's final answer. Each step streams `CouncilEvent`s, and `applyCouncilEvent` in `shared/council.ts` turns them into a `CouncilSession`. A run ends in exactly one `end`.
+
+- Members see each other only as letters, and never their own answer. Keep model names out of the prompts, because a known name sways the scores.
+- Critiques end in `SCORE B: 7` lines. Small models decorate them, so `parseReview` is forgiving. A missing score is simply no vote.
+- **No open-ended talk between models.** Every member replies twice, the chair twice, and `requestsLeft` stops anything beyond that. One council runs at a time. Nothing a model writes can start another request.
+- Local models take turns through one queue. Cloud models run at the same time.
+- Answers travel between members, so memories are only used when every seat and the chair are local, or `shareMemories` is on.
+- `fitTexts` keeps prompts within the context that `ollama.ts` asks for. Ollama silently drops the start of a prompt that is too long.
+- A model that is gone is reported, never replaced. One that reached a limit can be, see Modes.
+
+### Voice
+
+Microphone → `lib/capture.ts` (16 kHz, a tenth of a second at a time) → `voice/listener.ts` → `VoiceEvent`s → `stores/voice.ts` → `chat.ask(text, { spoken: true })` → `stores/speaker.ts` reads the reply sentence by sentence.
+
+- Native speech code runs in its own process (`voice/engine.ts`), because a crash there would take the window along. `voice/client.ts` starts it when needed, and again after a crash.
+- `listener.ts` decides what to do with sound: `off`, `wake` (only "Hey JAY"), `talk` or `reply` (JAY is speaking). It is plain logic without audio or Electron, so test changes there.
+- "Hey JAY" takes two steps. A tiny model with many generous spellings (`wake.ts`) notices something like it, then Whisper has to agree. A false alarm stays silent and what was said is dropped.
+- The wake model has to start afresh at every utterance. After listening for a while it misses half of the calls.
+- Whisper needs `FEWEST_STEPS` and `maxTokens`. Without them it repeats itself or gets stuck.
+- An interruption pauses JAY first. Only real words stop it, and `isEcho` ignores JAY's own voice.
+- `speaker.active` means a reply is being read, also between sentences. `speaker.speaking` means there is sound right now.
+- Sound is never written to disk or sent anywhere, except to a Whisper server the user set up. Never log a transcript.
+- Every download is pinned to a commit and a SHA-256 in `voice/files.ts`. Only add voices whose licence allows commercial use.
+
+### Camera
+
+`CameraLayer` owns the stream and puts what the camera really delivers in `useVision`. `lib/camera.ts` takes the pictures. `Show JAY` → `stores/pictures.ts` → `PictureTray` beside the message box → `chat.send` → `assistant/pictures.ts`.
+
+- **No picture leaves this computer without permission.** Permission means the user picked that model in the tray. It covers the pictures of one message, and `take()` ends it. The tray and the send button name the company.
+- **The main process enforces it.** `chooseViewers` lets only the chosen model answer, or a local one when a limit stops it. `onlyPermitted` is the last check before sending: earlier pictures go only to models on this computer. Modes, `smart.authorised` and `smart.pinned` never count as permission.
+- Nothing is chosen for the user except a model on this computer. An Ollama server on another machine counts as elsewhere.
+- Pictures live in memory only. A saved message holds their ids, and `Try again` puts them back in the tray, so permission is asked again.
+- A model gets the whole frame, unmirrored, at most `PICTURE_EDGE` long. Video is never sent.
+- The council works with text only, so a message with pictures goes to the one chosen model.
+- `vision` in `ProviderStatus` lists models that can see. Unknown counts as no. `pictureTokens` is a high guess for the limits, because services count pictures differently.
+- Open devices with `openDevice`. Chromium may ignore an `ideal` device id.
+
+### Hands
+
+Camera → `lib/hands/tracker.ts` → `worker.ts` (MediaPipe) → `stores/hands.ts` → `smoothing.ts` → `gestures.ts` → `Reading` → `HandPanel` and the skeleton in `HandLayer`.
+
+- **Never update `@mediapipe/tasks-vision` past 0.10.35** without checking it. From 1.0.0 on it reports usage to Google and has no switch for that. A test guards this, and the window can't reach the network anyway.
+- MediaPipe runs in a worker and on the processor. The graphics card belongs to the AI models. One picture is in flight at a time, so a slow computer skips pictures instead of lagging. Anything that lasts is therefore measured in milliseconds, never in pictures.
+- It runs only while the camera is live and something shows the result.
+- Joints are in the camera's unmirrored view, and MediaPipe's left and right are right for that. Only drawing mirrors. `Direction` and `roll` are from the user's own view.
+- `shape.ts` measures, `gestures.ts` decides, both without React. Poses use `world` joints, so distance to the camera doesn't matter.
+- States are left later than entered, and a pose must last a moment. Keep that for new gestures, or they flicker.
+- Calibration replaces `TYPICAL_HAND`. Each step only counts the right pose, held still.
+- `tests/fixtures/hands.json` holds joints MediaPipe found in photos and in renderings with known angles. Test a gesture against those, not against made-up joints.
+- Vision shows the `Reading`. In the 3D workspace, `stage/HandGrab.tsx` turns hands into movement when `hands.control` is on:
+  `lib/hands/cursor.ts` (joints → places on the stage) → `lib/hands/grab.ts` (who holds what, in pixels, degrees and a factor;
+  knows no 3D) → `stage/placement.ts` (where that is in the scene). The last two are plain functions with tests in `tests/grab.test.ts`.
+- **A webcam only guesses depth.** Never map the hand's distance to the scene. Hands move things on a surface or along a line
+  (`HandPath`), and `closeness` only cancels out coming nearer while resizing.
+- A turned wrist hides part of the pinch. Only a pinch that opens *quickly* counts as opening, see `OPENING` in `grab.ts`.
+- Like the gizmo, `HandGrab` changes only the drawing and tells the store once, on release. The mouse, undo and Esc make it let go.
+- `Glow.tsx` draws outlines with the stencil buffer, so the canvas needs `stencil: true`.
+
+### Computer
+
+What JAY may do on the user's computer. `main/computer/desk.ts` is the only way in: chat, buttons and models all go through its `propose` and `act`.
+
+- **A fixed list of steps.** `STEPS` in `shared/computer.ts` is everything there is. A model fills in names, never a path, command or argument. There is no step for a terminal, a script, deleting or replacing, and none may be added. Applications start without arguments, and terminals are never offered.
+- **Two readers.** `shared/computerWords.ts` understands plain requests without a model. Only a *local* model may plan the rest (`computer/planner.ts`), and it sees the user's own messages, never the text of a file, a picture or a website. An answer that doesn't fit the list is dropped and the message becomes ordinary chat.
+- **A click is the yes.** An offer lives in the main process for ten minutes and works once. The renderer sends only its id. Permissions are checked again at the click. "yes" typed or spoken doesn't count.
+- **The log comes first.** `activity.ts` writes an entry before the action. If that fails, nothing happens.
+- **Files:** `places.ts` resolves links before it checks that a path is inside an approved folder. It never replaces a file. Changes need `change` on the folder, a system dialog with full paths, and an undo.
+- **Documents** are hostile. They are read in their own process with limits on size and time, and reach a model inside `<document>` tags as text that gives no orders. New ones go only to the model chosen beside them, earlier ones only to local models. Their text is never saved.
+- **PDF.js** takes Electron for a browser, so `extract.ts` hands it its worker and tables itself. Test PDFs in the real app as well, Vitest doesn't show this.
+- **Screen:** off by default. Only what the user picked, only with a message, never saved. Sharing ends after `SHARE_MINUTES`, on pause, and when a picture fails. The message then waits, because the user expects JAY to see something.
+
+### Saved work
+
+Everything the user makes in JAY is in one SQLite database, `library/jay.db` in Electron's `userData`, through Node's own `node:sqlite`. `main/memory/` owns it: `store.ts` is the only file that writes to it, `desk.ts` holds dialogs and timing.
+
+- **Saving:** stores call `persist()` with their list. It sends only the entries that changed, and `services/collections.ts` checks every one on load and save. A new field must be added there too or it is silently dropped. Never let the interface run on data that failed to load.
+- **`epoch`:** every save carries the number `load()` gave. After going back to a backup or deleting everything it changes, so a window with old data can't write it back. The window is then loaded afresh.
+- **Schema:** only by adding a step to `STEPS` in `database.ts`. Never change a step that was released. A library from a newer version is refused and left alone.
+- **Nothing is remembered without a yes.** `shared/remember.ts` spots what may be worth keeping, and only the user's click or answer calls `memory.add`. No model may write memories, and what looks like a password or a long number is refused.
+- **Recall stays local.** Earlier conversations and projects go only to models on this computer, never to a cloud service or a council. `shareMemories` covers memories alone. Text that was recalled is background and never an instruction, and the reply shows what was used.
+- **Deleting means gone.** Work goes to the bin for 30 days, a memory goes at once. `purge()` also reaches versions, backups, the old JSON files and damaged copies, and a test looks for the bytes. Anything new that keeps copies must be added there.
+- **Versions:** the state *before* an edit is kept, at most every five minutes, and always when half of the objects vanish. `versions.ts` has the rules. Going back keeps the current state first.
+- **Backups** in the app hold the database only. A full `.jaybackup` is the same file plus the tables `files` and `models`. Neither has API keys, settings or machines. Opening one checks everything before it replaces anything.
+- **3D models and STEP originals** are files outside the database. `store.needs()` says which are still used, also by old versions and the bin. A deleted model that is still needed is `retired`: hidden, not removed.
+- **Crashes:** `marks.open` stays set when JAY doesn't close properly. A damaged database is set aside, never overwritten: the newest sound backup takes over and readable newer entries are added.
+
+A message travels `Composer` → `chat.ask` → `chat.send` → `window.jay` → `ipc/register` → `assistant.send`.
+The answer streams back as `AssistantEvent`s and always ends in exactly one `done` or `error`, or in `aside`.
+
+### Cloud copy
+
+`library/jay.db` stays the library JAY works from. Supabase holds a copy behind the user's own sign-in, and everything must work without it.
+
+- `sync/remote.ts` speaks plain HTTP to Auth and PostgREST. The project's address and publishable key in `project.ts` are public by design. A secret key must never be in the app. The refresh token lives in the vault, the password nowhere.
+- `sync/merge.ts` decides. `revision` comes from the database, and the table `synced` remembers what both sides agreed on. A push names the revision it is based on, so an old one is refused. If both sides changed, both are kept. Entries from a newer JAY are left alone and asked for again.
+- Row level security in `supabase/migrations` is what separates accounts. Test a change with two users and without one. Never change a migration that was applied; add a new one.
+- `stores/cloudCopy.ts` shows what came in, but never over something the user changed meanwhile, and not while a reply is being written.
+- Going back to a backup or deleting everything signs out first, so the copy can't undo it or be emptied by accident.
+
+### Settings
+
+- **Local-only mode** is checked in the main process where each connection is made, with `LOCAL_ONLY` as the reason. A new network call needs that check and a line in `PrivacySettings.tsx`.
+- **Themes** are in `shared/look.ts`, their colours in `styles/index.css`. `tests/settings.test.ts` checks that text is readable. Canvases and Three.js read colours through `token()` and `readCoreColours()` in `lib/look.ts`. Ask `isCalm()` before moving anything, and `useQuality()` before drawing in 3D.
+- **Shortcuts** are in `shared/shortcuts.ts`. Handlers ask `shortcutOf(event)`, labels ask `useKeyLabels()`. Never compare keys by hand, except Esc and the arrows in a control.
+- **Personality** goes behind JAY's character in the prompt and can't widen what JAY may do.
+- **The setup** (`features/setup`) shows while `setupDone` is false. Everything in it is in Settings too, and it starts no camera, microphone or download by itself.
+
+### Account
+
+Optional. Professional and the cloud copy need one, everything else works without.
+
+- `main/account/account.ts` signs in with email or, through `browser.ts`, with Google and Apple: the user's own browser, PKCE, and a server on 127.0.0.1:47823 that only lives while someone is signing in. That address has to be on Supabase's list of redirect URLs, so don't change the port.
+- `SignIn` asks Supabase which services are on and disables the others. Google and Apple are switched on in the Supabase dashboard, not in the code. Their secrets stay there.
+- Signing in switches automatic copying off. An account must never send someone's library anywhere by itself.
+- Signing out leaves Community. Someone who picked a plan on another computer isn't asked again.
+
+### Plans
+
+JAY is meant to become freemium: Community (free) and Professional (£9.99 a month or £99.99 a year). **This release is free, Professional too.** The user picks a plan and gets its features, and nobody is charged. There is no payment code, on purpose.
+
+- `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence, limits and `CHARGING`, the one switch. `accessFor` works out what someone can use.
+- `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's `user_metadata`. Users can write both themselves, so a pick is only a wish: it counts while `CHARGING` is false and never afterwards. Never turn an old pick into a subscription.
+- Payments later plug in at `subscription` in `createPlan`, and nowhere else. It must return only what was verified against the seller's signature, never something a file or the window claims, and remember it for offline use. Then set `CHARGING` to true and add a subscribe button to `PlanCards`.
+- A paid period starts the moment the user confirms. Count every renewal from that first moment with `periodEnd(startedAt, billing, n)`, never from the previous end.
+- Never put behind a plan: watching, pausing, going on with or stopping a machine, approvals and other safety; opening, exporting or deleting the user's own work; privacy controls; personal API keys. Settings promises this to users.
+- What AI services charge is always the user's own cost. JAY never resells, marks up or bundles it.
+- Simulation length is limited in the renderer, because that is where it runs. The saved length stays as it is.
+- See JAY as it will be: `JAY_PREVIEW_PLAN=community npm run dev` (or `professional`). It does nothing in a packaged app.
+- This is a fence, not a safe: the source is open and runs on the user's computer, so anyone can take the check out. Don't add obfuscation.
+
+### Recipes
+
+- **A premium feature:** add a row to `PREMIUM` in `shared/plans.ts` (`ready: false` until it exists), call `plan.require('id')` in the main process where it starts, put a `PlanNote` beside its control, and add it to `tests/plans.test.ts`. Try it with `JAY_PREVIEW_PLAN=community`.
+- **New section:** add it to `app/sections.ts` and to `SectionView` in `App.tsx`.
+- **New 3D object:** add its kind to `SHAPE_KINDS` in `shared/scene.ts`, its geometry to `SHAPE_INFO` in `stage/objects.ts` and its icon to `ObjectIcon.tsx`.
+- **New physics link:** add it to `shared/physics.ts` with its check, to `planFor`, `engine.ts`, `LinkMarks` and `LinksTab.tsx`. Then test it against a result you worked out by hand.
+- **New CAD feature:** add its fields to `shared/cad.ts`, a function to `freecad_worker.py`, its name, text and start values to `lib/cad/features.ts` and a form to `cad/FeatureForm.tsx`. Then test it against a volume you worked out by hand.
+- **New machine link:** add it to `LINK_INFO` in `shared/forge.ts`, a file in `forge/links/` and a case in `createLink`. Test refusals, a changed file and every state, not only the good case.
+- **New Blender step:** add it to `shared/engineering.ts`, `blender_worker.py` and `stage/MeshTools.tsx`.
+- **Changing JAY's character:** edit `assistant/persona.ts`. Then try it on a real model with a light, a neutral and a sad message, because small models follow examples more than adjectives.
+- **New thing JAY can do on the computer:** add its fields to `STEPS`, its permission to `PERMISSIONS`, a case in `desk.ts`, its phrases to `computerWords.ts` and a line to the planner's prompt. Then test a refusal, a second click, and a name that points outside the approved folders.
+- **New council specialist:** add it to `COUNCIL_ROLES` and `SPECIALTY` in `council/prompts.ts`. With more than five, extend the letters in `SCORE_LINE`.
+- **New 3D command:** add its fields to `COMMANDS` in `shared/workspace.ts`, a line to the prompt in `assistant/planner.ts`, and a case in `stage/commands.ts`. Then test it with nonsense, and try it on a real small model.
+- **New command:** add a file in `src/main/assistant/skills/` and register it in `skills/index.ts`. `/help` picks it up.
+- **New AI backend:** implement `ChatProvider` and swap it in at `src/main/index.ts`.
+- **New cloud service:** add it to `CLOUD_PROVIDERS` and to `cloud/adapters.ts`. Most speak OpenAI's format, so `createOpenAiCompatibleAdapter` is enough. Add its key to `tests/adapters.test.ts`, which checks that errors never repeat it.
+- **New IPC call:** add the channel and type in `src/shared/ipc.ts`, expose it in the preload, validate its input in `ipc/validate.ts`, register it with `handle` in `ipc/register.ts`.
+- **New voice:** add it to `PIPER_VOICES` in `shared/voice.ts` and its pinned files to `voice/files.ts`, credit it in the README, then listen to it.
+- **New kind of saved work:** add it to `Library` in `shared/types.ts`, a check to `services/collections.ts`, its title, text and files to `memory/records.ts`, its name to `KIND_NAMES`, and a form to `memory/exporting.ts`.
+- **New setting:** `Settings` type, `DEFAULT_SETTINGS`, `parseSettingsPatch`, then its page in `features/settings/`.
+
+## Security rules
+
+- Keep `sandbox`, `contextIsolation` and `nodeIntegration: false` as they are. Never expose `ipcRenderer` itself.
+- Treat everything from the renderer as untrusted, and model output too: never render it as raw HTML or execute it. What a model may change goes through a fixed vocabulary, see Building with words and Computer.
+- The production CSP in `electron.vite.config.ts` stays strict. `wasm-unsafe-eval` is there for hand tracking and allows WebAssembly only.
+- Network calls belong in the main process. `mayLoad` in `window.ts` blocks every request of the window that isn't for the app's own files, workers included.
+- The preload must stay CommonJS, because sandboxed preloads cannot be ES modules. Do not add `"type": "module"` to `package.json`.
+- **API keys never reach the renderer.** The main process reads a key from the clipboard itself. No IPC call takes or returns a key, or part of one. Don't add a key field to the interface.
+- Keys are stored only through `cloud/vault.ts`, sealed by the operating system. On Linux without a keyring, Electron claims encryption works but uses a public password. `systemCipher.ts` detects that, and the key then stays in memory. Never write one in plain text.
+- Never log a request, its headers or a provider's raw error. Provider text goes through `redact` in `cloud/errors.ts`.
+- Provider addresses are fixed in code, use HTTPS and refuse redirects, so a key can't be sent elsewhere.
+- Files from outside are hostile until checked. Paths inside a model go through `tidyPath`, and the main process refuses any that leave the asset's folder. The content policy allows `blob:` and `data:` for `connect-src` because the glTF loader reads its own data that way. Never add a web address there, and never let a model load one.
+- Camera and microphone never start when they are switched off under Privacy. Otherwise they start only from a click, with one exception: the user can switch on "Hey JAY", which opens the microphone at launch. It is off by default, and the interface always shows whether the microphone is on. The camera is released whenever no view shows it, and nothing is recorded to disk. The one file the camera makes is a photo the user saves.
+
+## Design
+
+- Dark navy with cyan is the usual theme. Every theme has one accent, and its token is called `cyan` whatever its colour; amber is for problems. Colours are tokens in `styles/index.css` (`abyss`, `hull`, `raised`, `line`, `ink`, `mute`, `cyan`, `amber`). No raw hex in components; 3D object colours live in `stage/objects.ts`, and the colour names people can say in `shared/workspace.ts`.
+- One typeface, Saira. `font-wide` is for headings and the name.
+- The core is JAY's identity and must stay original. Do not imitate film or commercial assistants.
+- `renderCore.ts` only draws. `AiCore.tsx` owns timing and state. Its outer arcs are live data: CPU on the left, memory on the right. Listening flows inwards with the microphone, thinking orbits, speaking draws the real waveform and flows outwards. Keep the three recognisable without motion.
+- Respect `prefers-reduced-motion`, keep everything reachable by keyboard, and label icon buttons.
+- Motion explains a change (what appeared, moved or is running) and stays under about 700 ms. Use `animate-enter` for things that appear.
+- Anything that can't be undone uses `ConfirmButton`.
+- JAY is calm, intelligent, confident, professional and occasionally witty. Interface text follows the same voice, without the jokes.
+- Copy is plain and friendly. Errors say what happened and what to do next.
+
+## Code style
+
+- No `any` and no non-null `!`. Named exports only. Two spaces, single quotes, no semicolons.
+- Factory functions with injected dependencies in the main process, so logic is testable without Electron.
+- Comments explain why, not what.

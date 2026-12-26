@@ -1,0 +1,38 @@
+import type { BrowserWindow } from 'electron'
+import { LOGIN_IDS, type LoginId } from '@shared/account'
+import { IPC } from '@shared/ipc'
+import { readChoice, type PlanChoice } from '@shared/plans'
+import type { Account } from '../account/account'
+import { isRecord } from '../services/guards'
+import { parseCredentials, reply } from './cloudCopy'
+
+type Handle = (channel: string, run: (window: BrowserWindow, input: unknown) => unknown) => void
+
+export function parseLogin(value: unknown): LoginId {
+  const login = LOGIN_IDS.find((id) => id === value)
+  if (!login) throw new TypeError('Unknown way to sign in')
+  return login
+}
+
+export function parsePlanChoice(value: unknown): Pick<PlanChoice, 'plan' | 'billing'> {
+  const choice = readChoice(isRecord(value) ? { ...value, at: 0 } : null)
+  if (!choice) throw new TypeError('Unknown plan')
+  return choice
+}
+
+export function registerAccount(handle: Handle, account: Account): void {
+  handle(IPC.accountState, () => reply(account.state))
+  handle(IPC.accountLogins, () => reply(account.logins))
+  handle(IPC.accountSignIn, (_, input) => reply(async () => account.signIn(parseCredentials(input))))
+  handle(IPC.accountSignInWith, (window, input) =>
+    reply(async () => {
+      const state = await account.signInWith(parseLogin(input))
+      // The browser is in front now, so JAY says that it goes on here.
+      if (!window.isDestroyed()) window.focus()
+      return state
+    })
+  )
+  handle(IPC.accountCancel, () => account.cancel())
+  handle(IPC.accountSignOut, () => reply(account.signOut))
+  handle(IPC.accountChoose, (_, input) => reply(async () => account.choose(parsePlanChoice(input))))
+}

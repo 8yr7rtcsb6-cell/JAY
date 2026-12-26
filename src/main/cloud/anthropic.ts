@@ -1,0 +1,100 @@
+import Anthropic from '@anthropic-ai/sdk'
+import { declined, httpError, lengthNote, unreachable } from './errors'
+import { errorDetail } from './http'
+import type { ChatTurn } from '@shared/types'
+import type { CloudAdapter, TokenUsage } from './types'
+
+const NAME = 'Claude'
+
+const createClient = (key: string): Anthropic =>
+  new Anthropic({
+    apiKey: key,
+    // Set, so environment variables on this computer can't redirect the key or switch on logging.
+    authToken: null,
+    baseURL: 'https://api.anthropic.com',
+    logLevel: 'off',
+    // A retry inside the library would slip past JAY's request limits.
+    maxRetries: 0,
+    fetchOptions: { redirect: 'error' }
+  })
+
+const toMessage = ({ role, content, images = [] }: ChatTurn): Anthropic.MessageParam => ({
+  role,
+  content:
+    images.length === 0
+      ? content
+      : [
+          ...images.map((data) => ({
+            type: 'image' as const,
+            source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data }
+          })),
+          { type: 'text' as const, text: content }
+        ]
+})
+
+function toProviderError(error: unknown, key: string, signal: AbortSignal): unknown {
+  if (signal.aborted) return signal.reason
+  if (error instanceof Anthropic.APIConnectionError) return unreachable(NAME)
+  if (error instanceof Anthropic.APIError) {
+    return httpError(NAME, error.status ?? 500, errorDetail(error.error), key)
+  }
+  return error
+}
+
+export function createAnthropicAdapter(): CloudAdapter {
+  return {
+    keyPattern: /^sk-ant-[\w-]{20,300}$/,
+    keyHint: 'It starts with sk-ant-.',
+
+    async listModels(key, signal) {
+      try {
+        const models = []
+        for await (const model of createClient(key).models.list({ limit: 1000 }, { signal })) {
+          models.push({
+            id: model.id,
+            label: model.display_name,
+            ...(model.max_tokens ? { maxOutput: model.max_tokens } : {}),
+            ...(model.capabilities ? { vision: model.capabilities.image_input.supported } : {})
+          })
+        }
+        return models
+      } catch (error) {
+        throw toProviderError(error, key, signal)
+      }
+    },
+
+    async *stream({ key, model, system, turns, maxTokens, signal, onUsage }) {
+      let usage: TokenUsage = { input: 0, cached: 0, cacheWrite: 0, output: 0 }
+      let hasText = false
+      try {
+        const events = await createClient(key).messages.create(
+          { model, system, messages: turns.map(toMessage), max_tokens: maxTokens, stream: true },
+          { signal }
+        )
+        for await (const event of events) {
+          if (event.type === 'message_start') {
+            const { input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens } =
+              event.message.usage
+            const cached = cache_read_input_tokens ?? 0
+            const cacheWrite = cache_creation_input_tokens ?? 0
+            usage = { input: input_tokens + cached + cacheWrite, cached, cacheWrite, output: output_tokens }
+            onUsage(usage)
+          } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+            hasText = true
+            yield event.delta.text
+          } else if (event.type === 'message_delta') {
+            usage = { ...usage, output: event.usage.output_tokens }
+            onUsage(usage)
+            const reason = event.delta.stop_reason
+            if (reason === 'refusal') throw declined(NAME)
+            if (reason === 'max_tokens' || reason === 'model_context_window_exceeded') {
+              yield lengthNote(NAME, hasText)
+            }
+          }
+        }
+      } catch (error) {
+        throw toProviderError(error, key, signal)
+      }
+    }
+  }
+}

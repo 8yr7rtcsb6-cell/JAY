@@ -1,0 +1,18 @@
+/** Their keys are in `shared/shortcuts.ts`, as `go:` and the id. */
+export const SECTIONS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'vision', label: 'Vision' },
+  { id: 'studio', label: 'Studio' },
+  { id: 'cad', label: 'CAD' },
+  { id: 'physics', label: 'Physics' },
+  { id: 'council', label: 'Council' },
+  { id: 'forge', label: 'Forge' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'assets', label: 'Assets' },
+  { id: 'computer', label: 'Computer' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'connections', label: 'Connections' },
+  { id: 'settings', label: 'Settings' }
+] as const
+
+export type SectionId = (typeof SECTIONS)[number]['id']
