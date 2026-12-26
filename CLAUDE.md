@@ -58,7 +58,7 @@ src/renderer/src/
 resources/voice/  Bundled wake word and speech detection models, see its NOTICE.md
 resources/hands/  Bundled hand model, see its NOTICE.md
 resources/engineering/  The Python workers that run inside FreeCAD and Blender
-supabase/migrations/  The database of the cloud copy
+supabase/migrations/  The database: the cloud copy, and who may do what in JAY's administration
 tests/          Vitest
 ```
 
@@ -330,12 +330,27 @@ Separate from the local account under Security, with its own password that Supab
 - Signing out everywhere stops renewals. A pass that is already out works for up to an hour, and the interface says so.
 - Signing out leaves Community. Someone who picked a plan on another computer isn't asked again.
 
+### Administration
+
+For whoever runs JAY's Supabase project. Not the administrator of one computer (Security), because anyone who installs JAY is that.
+
+- **The database decides.** `private.members` holds roles, grants and suspensions, `private.app` the settings for everyone, `private.admin_log` the record. The API can't reach that schema. Only `jay_access`, `jay_claim` and `jay_admin` are open to signed-in accounts, and each finds out who calls from their pass. A new action goes into `jay_admin`, below the role check, and below the password check when it changes something. Supabase's advisor warns about these three functions; that is on purpose.
+- **Roles:** one owner, and administrators only the owner makes. Administrators look after ordinary users, never after each other, the owner or themselves.
+- **Setup and recovery** are the same: `private.new_owner_code()` in the dashboard's SQL editor makes a code for one use within an hour, and `jay_claim` takes it with a fresh password and a confirmed email. Only its hash is stored. A recovery takes every other role away. There is no other way to become the owner. Never add one, and never put a code, a password or a service key in the program.
+- **Every change** needs a password entered in the last five minutes, which the database reads from the pass (`amr`). `remote.prove` signs in anew for that. So the owner needs a password, not only Google or Apple.
+- `main/account/admin.ts` keeps the last answer in `standing.json`. It is asked at the start, every hour, after signing in and when someone opens their plan, never in local-only mode. A forged file opens features on that computer and nothing on the server.
+- `accessFor` puts the decision before everything else: suspended or taken away means Community, a grant means Professional, also once `CHARGING` is true. A grant counts for 30 days without hearing from the server. What is switched off is checked in `cloud.ts`, `npm.ts`, `cloudCopy.ts` and `requireMachines`, never for watching or stopping a machine, or for deleting.
+- Administrators see email, plan, dates and their own notes. Never add anything about people's work.
+
+Tests: `administration.test.ts` runs the real migrations in PGlite, a Postgres inside the test process. `fakeSupabase.ts` puts the API around it.
+
 ### Plans
 
 JAY is meant to become freemium: Community (free) and Professional (£9.99 a month or £99.99 a year). **This release is free, Professional too.** The user picks a plan and gets its features, and nobody is charged. There is no payment code, on purpose.
 
 - `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence, limits and `CHARGING`, the one switch. `accessFor` works out what someone can use.
 - `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's `user_metadata`. Users can write both themselves, so a pick is only a wish: it counts while `CHARGING` is false and never afterwards. Never turn an old pick into a subscription.
+- Professional for nothing comes from the administration (`standing`), never from a file or a pick.
 - Payments later plug in at `subscription` in `createPlan`, and nowhere else. It must return only what was verified against the seller's signature, never something a file or the window claims, and remember it for offline use. Then set `CHARGING` to true and add a subscribe button to `PlanCards`.
 - A paid period starts the moment the user confirms. Count every renewal from that first moment with `periodEnd(startedAt, billing, n)`, never from the previous end.
 - Never put behind a plan: watching, pausing, going on with or stopping a machine, approvals and other safety; opening, exporting or deleting the user's own work; privacy controls; personal API keys. Settings promises this to users.

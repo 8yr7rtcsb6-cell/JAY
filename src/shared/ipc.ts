@@ -31,6 +31,7 @@ import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } fro
 import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
 import type { Access, PlanChoice } from './plans'
+import type { AdminAction, AdminEvent, AdminOverview, Standing, UserFilter, UserPage } from './admin'
 import type { CloudProviderId } from './providers'
 import type { AuthState, NamedEvent, Policy, Role, SecurityOverview } from './security'
 import type { EditRequest, InventRequest, PackageUpdate, PickedFile, RunRequest, SkillChange, SkillRun, SkillsEvent, SkillsState } from './skills'
@@ -187,6 +188,13 @@ export const IPC = {
   settingsUpdate: 'settings:update',
   summonTaken: 'settings:summon-taken',
   planAccess: 'plan:access',
+  adminStanding: 'admin:standing',
+  adminRefresh: 'admin:refresh',
+  adminClaim: 'admin:claim',
+  adminOverview: 'admin:overview',
+  adminUsers: 'admin:users',
+  adminLog: 'admin:log',
+  adminAct: 'admin:act',
   copyState: 'copy:state',
   accountState: 'account:state',
   accountLogins: 'account:logins',
@@ -508,6 +516,19 @@ export interface JayApi {
     signOut(): Promise<WorkReply<AccountState>>
     /** Picks a plan. Nothing is ever charged for it. */
     choose(choice: Pick<PlanChoice, 'plan' | 'billing'>): Promise<WorkReply<AccountState>>
+  }
+  /** JAY's own administration, for online accounts. The database refuses whoever isn't an administrator. */
+  admin: {
+    /** What the server last said about whoever is signed in online. */
+    standing(): Promise<Standing | null>
+    refresh(): Promise<WorkReply<Standing | null>>
+    /** Makes them the owner, with a code from the Supabase dashboard. */
+    claim(claim: { code: string; password: string }): Promise<WorkReply<Standing | null>>
+    overview(): Promise<WorkReply<AdminOverview>>
+    users(question: { search: string; filter: UserFilter; offset: number }): Promise<WorkReply<UserPage>>
+    /** Older than this one. Null starts with the newest. */
+    log(before: number | null): Promise<WorkReply<AdminEvent[]>>
+    act(request: { action: AdminAction; password: string }): Promise<WorkReply<AdminOverview>>
   }
   /** What the user's plan includes. */
   plan: { access(): Promise<Access> }

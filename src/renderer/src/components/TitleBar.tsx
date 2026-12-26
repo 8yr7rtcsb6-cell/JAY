@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useKeyLabels } from '@/lib/keys'
+import { useAdmin } from '@/stores/admin'
 import { useAuth } from '@/stores/auth'
 import { useSystem } from '@/stores/system'
 import { SECTIONS } from '@/app/sections'
@@ -25,7 +26,7 @@ function Navigation(): React.JSX.Element {
     if (!nav) return
     const measure = (): void => {
       const tab = nav.querySelector<HTMLElement>('[aria-current]')
-      // Security and ULTRON have no tab, so there is nothing to mark.
+      // Security, ULTRON and Administration have no tab, so there is nothing to mark.
       setMarker((last) => (tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : { ...last, width: 0 }))
     }
     measure()
@@ -79,6 +80,7 @@ export function TitleBar(): React.JSX.Element {
   const signOut = useAuth((state) => state.signOut)
   const email = useAuth((state) => state.state?.me?.email ?? '')
   const isBroken = useUltron(({ state }) => state !== null && openProblems(state.problems).some(({ id, kind, last }) => CRASHES.includes(kind) && Date.now() - last < DAY_MS && !state.repairs.some((repair) => repair.problem === id && repair.state === 'watching')))
+  const isOnlineAdmin = useAdmin((state) => (state.standing?.role ?? null) !== null)
   const isAdmin = useAuth((state) => state.state?.me?.role === 'admin')
 
   return (
@@ -94,6 +96,12 @@ export function TitleBar(): React.JSX.Element {
         {saveFailed && 'Changes not saved'}
       </p>
       <div className="ml-auto flex shrink-0">
+        {isOnlineAdmin && ready && (
+          // No room for it in the smallest window. Settings has a button for it too.
+          <span className="max-[1160px]:hidden">
+            <IconButton icon="people" label="Administration" pressed={section === 'admin'} onClick={() => useUi.getState().go('admin')} />
+          </span>
+        )}
         {isAdmin && ready && (
           <span className="relative">
             <IconButton icon="pulse" label={isBroken ? 'ULTRON, something broke' : 'ULTRON'} pressed={section === 'ultron'} onClick={() => useUi.getState().go('ultron')} />

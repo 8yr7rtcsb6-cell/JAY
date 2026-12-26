@@ -62,6 +62,12 @@ export interface Remote {
   pull: (after: number) => Promise<RemoteItem[]>
   push: (items: OutgoingItem[]) => Promise<PushAnswer[]>
   erase: () => Promise<void>
+  /** What the account may do, as the database says. */
+  access: () => Promise<unknown>
+  administer: (action: string, input: object) => Promise<unknown>
+  claim: (code: string) => Promise<unknown>
+  /** Enters the password once more. The database only lets administrators change something right after that. */
+  prove: (password: string) => Promise<void>
 }
 
 interface Session {
@@ -72,6 +78,7 @@ interface Session {
 
 /** Supabase's own codes, in words people can act on. */
 const REASONS: Record<string, string> = {
+  JY001: 'JAY’s administrator suspended this account, so nothing new goes to its cloud copy. You can still get, export and delete what is there.',
   invalid_credentials: 'That email and password don’t match an account. Check both, or create an account.',
   email_not_confirmed: 'This account isn’t confirmed yet. Click the link in the email from Supabase, then sign in.',
   user_already_exists: 'There is already an account with this email. Sign in instead.',
@@ -160,7 +167,15 @@ export function createRemote({ project, vault, mayConnect, now = Date.now }: Opt
     return pass.token
   }
 
-  const token = async (): Promise<string> => {
+  /** One change of the sign-in at a time, or an old one could take the place of a new one. */
+  let turn: Promise<unknown> = Promise.resolve()
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = turn.then(run)
+    turn = next.catch(() => undefined)
+    return next
+  }
+  const token = (): Promise<string> => inTurn(freshPass)
+  const freshPass = async (): Promise<string> => {
     if (pass && pass.until - EARLY_MS > now()) return pass.token
     const saved = await session()
     if (!saved) throw new CloudCopyError('Sign in first.')
@@ -234,6 +249,23 @@ export function createRemote({ project, vault, mayConnect, now = Date.now }: Opt
       return rows.map((row) => ({ kind: String(row['kind']), id: String(row['id']), revision: Number(row['revision']), accepted: row['accepted'] === true }))
     },
 
-    erase: async () => void (await call('/rest/v1/library_items?revision=gt.0', { method: 'DELETE', token: await token() }))
+    erase: async () => void (await call('/rest/v1/library_items?revision=gt.0', { method: 'DELETE', token: await token() })),
+
+    access: async () => call('/rest/v1/rpc/jay_access', { body: {}, token: await token() }),
+    administer: async (action, input) => call('/rest/v1/rpc/jay_admin', { body: { action, input }, token: await token() }),
+    claim: async (code) => call('/rest/v1/rpc/jay_claim', { body: { code }, token: await token() }),
+    prove: (password) =>
+      inTurn(async () => {
+        const saved = await session()
+        if (!saved) throw new CloudCopyError('Sign in first.')
+        const before = pass
+        const answer = await call('/auth/v1/token?grant_type=password', { body: { email: saved.email, password } }).catch((error: unknown) => {
+          throw error instanceof CloudCopyError && error.message === REASONS['invalid_credentials'] ? new CloudCopyError('That isn’t the password of your online account.') : error
+        })
+        if ((await session())?.id !== saved.id) throw new CloudCopyError('You signed out in the meantime, so nothing was changed.')
+        await keep(answer)
+        // The sign-in before this one isn't needed any more.
+        if (before) await call('/auth/v1/logout?scope=local', { token: before.token }).catch(() => undefined)
+      })
   }
 }

@@ -6,8 +6,8 @@ import { Page } from '@/components/Page'
 import { Switch } from '@/components/Switch'
 import { usePolling } from '@/lib/usePolling'
 import { useAuth } from '@/stores/auth'
+import { Confirm, type Pending } from './Confirm'
 import { EventList } from './EventList'
-import { PasswordField } from './PasswordField'
 
 const REFRESH_MS = 5000
 const DAY_MS = 24 * 60 * 60_000
@@ -24,57 +24,12 @@ const VIEWS = [
   { id: 'admin', label: 'Administrator actions', has: ({ by, type }: NamedEvent) => by !== null || type === 'admin-proved' }
 ] as const
 
-/** An action waits here for the administrator's password. */
-interface Pending {
-  title: string
-  detail: string
-  yes: string
-  run: (password: string) => Promise<WorkReply<SecurityOverview>>
-}
-
-function Confirm({ pending, onDone, onCancel }: { pending: Pending; onDone: (overview: SecurityOverview) => void; onCancel: () => void }): React.JSX.Element {
-  const [password, setPassword] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const send = async (): Promise<void> => {
-    setBusy(true)
-    setNotice('')
-    const reply = await pending.run(password).catch(() => ({ ok: false as const, message: 'That didn’t work. Nothing was changed.' }))
-    setPassword('')
-    setBusy(false)
-    if (reply.ok) onDone(reply.value)
-    else setNotice(reply.message)
-  }
-  return (
-    <form
-      aria-label={pending.title}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void send()
-      }}
-      onKeyDown={(event) => event.key === 'Escape' && onCancel()}
-      className="mb-6 animate-enter space-y-3 rounded-xl border border-amber/60 bg-hull p-4"
-    >
-      <h3 className="font-medium">{pending.title}</h3>
-      <p className="text-mute">{pending.detail}</p>
-      <PasswordField key={pending.title} autoFocus label="Your password" value={password} onChange={setPassword} />
-      {notice && <p role="alert" className="text-amber">{notice}</p>}
-      <div className="flex gap-2">
-        <Button primary type="submit" disabled={password === '' || busy}>
-          {pending.yes}
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
-    </form>
-  )
-}
-
 const QUIET = 'shrink-0 rounded-lg px-3 py-1.5 text-sm text-mute transition hover:bg-raised hover:text-ink'
 
 interface RowProps {
   account: AccountInfo
   isMe: boolean
-  onAsk: (pending: Pending) => void
+  onAsk: (pending: Pending<SecurityOverview>) => void
   onAllow: (id: string) => void
 }
 
@@ -141,7 +96,7 @@ export function SecurityView(): React.JSX.Element {
   const me = useAuth((store) => store.state?.me?.id)
   const [overview, setOverview] = useState<SecurityOverview | null>(null)
   const [notice, setNotice] = useState('')
-  const [pending, setPending] = useState<Pending | null>(null)
+  const [pending, setPending] = useState<Pending<SecurityOverview> | null>(null)
   const [view, setView] = useState<(typeof VIEWS)[number]['id']>('all')
 
   const take = useCallback((reply: WorkReply<SecurityOverview>): void => {

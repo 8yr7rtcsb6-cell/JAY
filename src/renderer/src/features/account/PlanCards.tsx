@@ -49,39 +49,45 @@ export function PlanCards(): React.JSX.Element {
   const access = usePlan((state) => state.access)
   const { state, busy, choose } = useAccount()
   const [billing, setBilling] = useState<Billing>(state?.choice?.billing ?? 'monthly')
-  const { charging } = access
+  const { charging, decided, mayPick, until } = access
   const signedIn = state !== null && state.email !== null
   // Someone who just signed in has to pick, even if this computer was on a plan before.
-  const current = charging ? access.plan : state?.mustChoose ? null : (state?.choice?.plan ?? null)
+  const current = charging || access.decided ? access.plan : state?.mustChoose ? null : (state?.choice?.plan ?? null)
   const waits = busy !== null
   const price = billing === 'annual' ? `${priceText(PRICES.annual)} a year` : `${priceText(PRICES.monthly)} a month`
 
   return (
     <div className="space-y-4">
-      {!charging && (
+      {decided === 'granted' && (
+        <p role="status" className="text-cyan">You have JAY Professional for free{until === null ? '' : ` until ${day.format(until)}`}, from JAY’s administrator.</p>
+      )}
+      {decided === 'revoked' && <p role="status" className="text-amber">JAY’s administrator set this account to Community. Your work stays yours, and you can open, export and delete all of it.</p>}
+      {decided === 'suspended' && <p role="status" className="text-amber">JAY’s administrator suspended this account. JAY works as Community, and nothing new goes to your cloud copy. Your work stays yours.</p>}
+      {!charging && !decided && !mayPick && <p role="status">JAY’s administrator decides who has Professional at the moment.</p>}
+      {mayPick && (
         <div className="rounded-xl border border-cyan/40 bg-cyan/10 p-4">
           <p className="font-medium">JAY Professional is free in this release</p>
           <p className="mt-1 text-mute">You see what it is meant to cost later. Nobody is charged now, and picking it isn’t a subscription. Before it ever costs money, JAY asks you first.</p>
         </div>
       )}
       <Card plan="community" price="Free" features={COMMUNITY} current={current === 'community'}>
-        {!charging && (
+        {!charging && !decided && (
           <Button disabled={waits} onClick={() => void choose({ plan: 'community', billing })}>
             Choose Community
           </Button>
         )}
       </Card>
-      <Card plan="professional" price={charging ? price : `Free now, later ${price}`} intro="Everything in Community, and:" features={Object.values(PREMIUM)} current={current === 'professional'}>
+      <Card plan="professional" price={mayPick ? `Free now, later ${price}` : price} intro="Everything in Community, and:" features={Object.values(PREMIUM)} current={current === 'professional'}>
         <Choices label={charging ? 'How to pay' : 'How you would pay later'} options={BILLING} value={billing} onChange={setBilling} />
         <p className="text-sm text-mute">
           A paid {billing === 'annual' ? 'year' : 'month'} starts the moment you subscribe. Starting today, it would run until {day.format(periodEnd(Date.now(), billing))}.
         </p>
-        {!charging && (
+        {mayPick && (
           <Button primary disabled={waits || !signedIn} onClick={() => void choose({ plan: 'professional', billing })}>
             Choose Professional, free for now
           </Button>
         )}
-        {!charging && !signedIn && <p className="text-sm text-mute">Sign in first. Professional belongs to an account.</p>}
+        {mayPick && !signedIn && <p className="text-sm text-mute">Sign in first. Professional belongs to an account.</p>}
       </Card>
     </div>
   )

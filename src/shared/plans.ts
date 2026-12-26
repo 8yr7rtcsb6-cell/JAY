@@ -1,3 +1,5 @@
+import type { Standing } from './admin'
+
 /**
  * What belongs to which plan. This is the only list: the main process decides from it, and Settings shows it.
  *
@@ -73,10 +75,19 @@ export function readChoice(value: unknown): Pick<PlanChoice, 'plan' | 'billing' 
   return { plan, billing, at }
 }
 
+/** A grant counts for this long without hearing from the server, so JAY still works offline. */
+export const GRANT_TRUST_MS = 30 * 24 * 60 * 60_000
+
 /** What someone can use right now. */
 export interface Access {
   charging: boolean
   plan: PlanId
+  /** What JAY's administrator decided about this account, when that is what counts. */
+  decided: 'granted' | 'revoked' | 'suspended' | null
+  /** When a grant ends. Null for never. */
+  until: number | null
+  /** False when the administrator doesn't let people pick Professional themselves. */
+  mayPick: boolean
   subscription: Subscription | null
   premium: Record<PremiumId, boolean>
   limits: Limits
@@ -84,17 +95,35 @@ export interface Access {
 
 /**
  * While nobody is charged, the plan someone picked decides, and Professional costs nothing. Who was never asked has
- * everything. Once plans cost money, only a paid period opens Professional, whatever was picked before.
+ * everything. Once plans cost money, only a paid period or a gift of JAY's administrator opens Professional, whatever
+ * was picked before. What the administrator took away stays closed either way.
  */
-export function accessFor(subscription: Subscription | null, now: number, charging = CHARGING, picked: PlanId | null = null): Access {
+export function accessFor(subscription: Subscription | null, now: number, charging = CHARGING, picked: PlanId | null = null, standing: Standing | null = null): Access {
   const paid = subscription !== null && now >= subscription.startedAt && now < subscription.paidUntil
-  const open = paid || (!charging && picked !== 'community')
+  const decided = !standing
+    ? null
+    : standing.suspended
+      ? 'suspended'
+      : standing.access === 'revoked'
+        ? 'revoked'
+        : (standing.role === 'owner' || standing.access === 'granted') && (standing.until === null || now < standing.until) && now < standing.at + GRANT_TRUST_MS
+          ? 'granted'
+          : null
+  const mayPick = !charging && decided === null && (standing?.settings.openProfessional ?? true)
+  const open = decided === 'granted' || (decided === null && (paid || (mayPick && picked !== 'community')))
+  const premium = Object.fromEntries(PREMIUM_IDS.map((id) => [id, open || (standing?.settings.community.includes(id) ?? false)])) as Record<PremiumId, boolean>
   return {
     charging,
     plan: open ? 'professional' : 'community',
+    decided,
+    until: decided === 'granted' ? (standing?.until ?? null) : null,
+    mayPick,
     subscription: paid ? subscription : null,
-    premium: Object.fromEntries(PREMIUM_IDS.map((id) => [id, open])) as Record<PremiumId, boolean>,
-    limits: LIMITS[open ? 'professional' : 'community']
+    premium,
+    limits: {
+      councilSeats: LIMITS[premium.council ? 'professional' : 'community'].councilSeats,
+      simulationSeconds: LIMITS[premium.simulation ? 'professional' : 'community'].simulationSeconds
+    }
   }
 }
 

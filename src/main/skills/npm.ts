@@ -80,11 +80,13 @@ function readRelease(value: unknown): Release | null {
 }
 
 /** The npm registry over its public addresses. It gets package names and search words, never anything about the user. */
-export function createNpm({ fetch, archives, localOnly }: { fetch: typeof globalThis.fetch; archives: Archives; localOnly: () => boolean }): Npm {
+export function createNpm({ fetch, archives, localOnly, blocked = () => null }: { fetch: typeof globalThis.fetch; archives: Archives; localOnly: () => boolean; blocked?: () => string | null }): Npm {
   const lists = new Map<string, { latest: string; releases: Map<string, Release> }>()
 
   async function load(path: string, signal: AbortSignal, most: number, init: RequestInit = {}): Promise<Buffer> {
     if (localOnly()) throw new SkillError(LOCAL_ONLY)
+    const reason = blocked()
+    if (reason) throw new SkillError(reason)
     let response: Response
     try {
       response = await fetch(path, { ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(SECONDS * 1000)]) })

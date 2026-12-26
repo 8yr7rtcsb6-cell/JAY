@@ -56,8 +56,9 @@ import skillWorker from './skills/worker?modulePath'
 import { createPortable } from './memory/portable'
 import { createLibraryStore } from './memory/store'
 import { createAccount } from './account/account'
+import { createAdmin } from './account/admin'
 import { createChoiceStore } from './plan/choice'
-import { createPlan, previewOf } from './plan/plan'
+import { createPlan, PlanError, previewOf } from './plan/plan'
 import { createSettingsStore } from './services/settings'
 import { createTelemetry } from './services/telemetry'
 import type { Entry, Home as Closing } from './security/auth'
@@ -75,6 +76,8 @@ import { createVoice } from './voice/voice'
 import type { HomeServices } from './ipc/register'
 
 const REMINDERS_EVERY_MS = 15_000
+/** How often JAY asks whether the administrator changed something about this account. */
+const STANDING_EVERY_MS = 60 * 60_000
 
 /** A dialog of the operating system. Nothing in JAY's own window can press its buttons. */
 export async function ask(window: BrowserWindow | null, from: string, { title, detail, yes }: { title: string; detail: string; yes: string }): Promise<boolean> {
@@ -120,12 +123,14 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
 
   const settings = await createSettingsStore(file('settings.json'))
   const choices = await createChoiceStore(file('plan.json'))
-  const plan = createPlan({ now: Date.now, picked: () => choices.get()?.plan ?? null, ...previewOf(app.isPackaged ? undefined : process.env['JAY_PREVIEW_PLAN'], Date.now()) })
+  const isLocalOnly = (): boolean => settings.get().localOnly
+  const service = createRemote({ project: PROJECT, vault: await createVault(file('cloud-copy.json'), cipher, seal), mayConnect: () => !isLocalOnly() })
+  const admin = await createAdmin({ remote: service, file: file('standing.json'), now: Date.now })
+  const plan = createPlan({ now: Date.now, picked: () => choices.get()?.plan ?? null, standing: admin.standing, ...previewOf(app.isPackaged ? undefined : process.env['JAY_PREVIEW_PLAN'], Date.now()) })
   const background = (): string => {
     const { theme } = settings.get().look
     return THEMES.find(({ id }) => id === theme)?.background ?? THEMES[0].background
   }
-  const isLocalOnly = (): boolean => settings.get().localOnly
   const library = await createLibraryStore(join(folder, 'library'), safe)
   const assets = await createAssetStore(join(folder, 'assets'), safe, library.needs)
   const steps = createStepStore(join(folder, 'steps'), safe)
@@ -154,7 +159,11 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     compute: createCompute(() => createForgeWorker({})),
     slicer: { command: slicerCommand, slice, presets: createPresets(createPresetPlaces(slicerCommand, join(shared, 'cache', 'presets'))) },
     approve: (question) => approve('JAY Forge', question),
-    requireMachines: () => plan.require('machines'),
+    requireMachines: () => {
+      const reason = admin.blockedIntegration('machines')
+      if (reason) throw new PlanError(reason)
+      plan.require('machines')
+    },
     now: () => new Date()
   })
   const telemetry = createTelemetry(shared)
@@ -175,7 +184,8 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     usage: await createUsageStore(file('usage.json'), () => new Date()),
     requests: await createRequestLog(file('requests.json'), () => new Date()),
     clipboard: readableClipboard,
-    mayConnect: () => !isLocalOnly()
+    mayConnect: () => !isLocalOnly(),
+    blocked: admin.blockedProvider
   })
   const rules = await createRuleStore(file('computer.json'))
   const pick = async (options: Electron.OpenDialogOptions): Promise<string[]> => {
@@ -225,7 +235,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   })
   const skillStore = await createSkillStore(join(folder, 'skills'), safe)
   const sandbox = createSandbox(() => utilityProcess.fork(skillWorker, [], { serviceName: 'JAY skill', stdio: 'ignore', env: {}, execArgv: SANDBOX_ARGS }))
-  const npm = createNpm({ fetch: globalThis.fetch, archives: skillStore.archives, localOnly: isLocalOnly })
+  const npm = createNpm({ fetch: globalThis.fetch, archives: skillStore.archives, localOnly: isLocalOnly, blocked: () => admin.blockedIntegration('packages') })
   const bundler = createBundler(join(folder, 'jobs'))
   const skills = createSkillsDesk({
     store: skillStore,
@@ -300,15 +310,25 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     skills.cancelAll()
   }
 
-  const service = createRemote({ project: PROJECT, vault: await createVault(file('cloud-copy.json'), cipher, seal), mayConnect: () => !isLocalOnly() })
   const remote = {
     ...service,
+    signOutEverywhere: async () => {
+      await service.signOutEverywhere()
+      await admin.forget()
+    },
     signOut: async () => {
       if (await service.account().catch(() => null)) note('online-out')
       await service.signOut()
+      await admin.forget()
       await choices.leave(Date.now())
     }
   }
+  // Without an answer the last one holds, so nothing depends on being online.
+  const refreshStanding = async (): Promise<void> => {
+    if (!isLocalOnly()) await admin.refresh().catch(() => undefined)
+  }
+  void refreshStanding()
+  const askingStanding = setInterval(() => void refreshStanding(), STANDING_EVERY_MS)
   const account = createAccount({
     remote,
     choices,
@@ -319,8 +339,10 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       await settings.update({ cloudCopy: { ...settings.get().cloudCopy, auto: false } })
       // Supabase only lets someone in once they showed that the address is theirs.
       if (email) await confirmEmail(email)
+      await refreshStanding()
     },
     charging: plan.access().charging,
+    rules: plan.access,
     now: Date.now
   })
   const desk = createDesk({
@@ -338,6 +360,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   const cloudCopy = createCloudCopy({
     remote, library, inTurn: desk.inTurn, now: Date.now,
     settings: () => settings.get().cloudCopy,
+    blocked: () => admin.blockedIntegration('cloud-copy'),
     approve: () => approve('JAY', { title: 'Delete your cloud copy?', detail: 'Everything JAY stored in your Supabase account goes. What is on this computer and on your others stays.\n\nThe account itself stays too. You can delete it in the Supabase dashboard.\n\nThis can’t be undone.', yes: 'Delete it' })
   })
 
@@ -372,6 +395,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   const letGo = (): void => {
     clearTimeout(firstReminder)
     clearInterval(reminding)
+    clearInterval(askingStanding)
     powerMonitor.off('resume', remindSafely)
     if (summonKeys) globalShortcut.unregister(summonKeys)
     downloads.cancel()
@@ -381,7 +405,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   }
 
   return {
-    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, computer, skills, assets, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
+    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, admin, computer, skills, assets, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
     background,
     mayUse: (type) => settings.get()[type === 'video' ? 'allowCamera' : 'allowMicrophone'],
     stopEverything,

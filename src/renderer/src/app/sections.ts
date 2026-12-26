@@ -16,5 +16,5 @@ export const SECTIONS = [
   { id: 'settings', label: 'Settings' }
 ] as const
 
-/** These two aren't in the list, because only administrators have them. They open them from the title bar. */
-export type SectionId = (typeof SECTIONS)[number]['id'] | 'security' | 'ultron'
+/** These aren't in the list, because only administrators have them. They open them from the title bar. */
+export type SectionId = (typeof SECTIONS)[number]['id'] | 'security' | 'ultron' | 'admin'

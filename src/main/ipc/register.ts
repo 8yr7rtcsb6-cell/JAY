@@ -33,7 +33,9 @@ import type { CloudCopy } from '../sync/cloudCopy'
 import type { Account } from '../account/account'
 import { saveOriginal } from '../assets/saving'
 import { isOwnPage } from '../window'
+import type { Admin } from '../account/admin'
 import { registerAccount } from './account'
+import { registerAdmin } from './admin'
 import { registerCloudCopy } from './cloudCopy'
 import { registerComputer } from './computer'
 import { registerLibrary } from './library'
@@ -161,6 +163,7 @@ export interface HomeServices {
   desk: Desk
   cloudCopy: CloudCopy
   account: Account
+  admin: Admin
   computer: ComputerDesk
   skills: SkillsDesk
   assets: AssetStore
@@ -181,6 +184,7 @@ export function registerHome({ handle, listen }: Pick<Gate, 'handle' | 'listen'>
   registerSkills(handle, deps.skills, deps.plan.requireSeats)
   registerCloudCopy(handle, deps.cloudCopy)
   registerAccount(handle, deps.account)
+  registerAdmin(handle, deps.admin)
 
   handle(IPC.assistantSend, (window, input) =>
     deps.assistant.send(parseAssistantRequest(input), (event) => {

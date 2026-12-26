@@ -50,7 +50,11 @@ function fakeCloud(): { rows: Map<string, RemoteItem>; remote: (user?: string) =
         first?.()
         return push(items)
       },
-      erase: async () => rows.clear()
+      erase: async () => rows.clear(),
+      access: async () => null,
+      administer: async () => null,
+      claim: async () => null,
+      prove: async () => undefined
     })
   }
 }

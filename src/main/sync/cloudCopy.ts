@@ -23,6 +23,8 @@ interface Dependencies {
   /** Waits for backups and restores, so the database isn't exchanged in the middle. */
   inTurn: <T>(run: () => Promise<T>) => Promise<T>
   approve: () => Promise<boolean>
+  /** Why JAY's administrator doesn't let it be used, or null. Deleting the copy always works. */
+  blocked?: () => string | null
   now: () => number
 }
 
@@ -42,13 +44,15 @@ function* batches(items: Waiting[]): Generator<Waiting[]> {
 }
 
 /** Keeps the library here and the copy in Supabase alike. JAY never waits for it: it works from its own file. */
-export function createCloudCopy({ remote, library, settings, inTurn, approve, now }: Dependencies): CloudCopy {
+export function createCloudCopy({ remote, library, settings, inTurn, approve, now, blocked = () => null }: Dependencies): CloudCopy {
   let at: number | null = null
   const state = async (): Promise<CloudCopyState> => ({ account: (await remote.account())?.email ?? null, at })
 
   const run = async (): Promise<CloudCopyResult> => {
     const account = await remote.account()
     if (!account) throw new CloudCopyError('Sign in first.')
+    const reason = blocked()
+    if (reason) throw new CloudCopyError(reason)
     const { merge } = library
     merge.begin(account.id, settings().kinds)
     const result: Pick<CloudCopyResult, 'put' | 'remove' | 'sent' | 'doubled' | 'tooLarge' | 'tooNew'> = { put: {}, remove: [], sent: 0, doubled: 0, tooLarge: 0, tooNew: 0 }

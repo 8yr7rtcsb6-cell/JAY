@@ -1,3 +1,4 @@
+import type { Standing } from '@shared/admin'
 import { CHARGING, LIMITS, accessFor, refusalFor, type Access, type PlanId, type PremiumId, type Subscription } from '@shared/plans'
 
 /** Something the user's plan doesn't include. The message is meant for them. */
@@ -19,12 +20,14 @@ export interface PlanOptions {
   subscription: () => Subscription | null
   /** The plan the user picked. It only counts while nobody is charged. */
   picked?: () => PlanId | null
+  /** What the server last said about this account: given, taken away, suspended. */
+  standing?: () => Standing | null
   now: () => number
   charging?: boolean
 }
 
-export function createPlan({ subscription, now, picked = () => null, charging = CHARGING }: PlanOptions): Plan {
-  const access = (): Access => accessFor(subscription(), now(), charging, picked())
+export function createPlan({ subscription, now, picked = () => null, standing = () => null, charging = CHARGING }: PlanOptions): Plan {
+  const access = (): Access => accessFor(subscription(), now(), charging, picked(), standing())
   const require = (feature: PremiumId): void => {
     if (!access().premium[feature]) throw new PlanError(refusalFor(feature))
   }

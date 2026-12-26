@@ -29,7 +29,7 @@ export function ProviderItem({ info, connection, spent }: Props): React.JSX.Elem
   const task = useCloud((state) => state.busy[info.id])
   const result = useCloud((state) => state.results[info.id])
   const { check, disconnect, change } = useCloud.getState()
-  const { connected, limit } = connection
+  const { connected, limit, blocked } = connection
 
   return (
     <li className="border-t border-line py-4">
@@ -40,11 +40,11 @@ export function ProviderItem({ info, connection, spent }: Props): React.JSX.Elem
         </h3>
         {connected ? (
           <div className="flex items-center gap-1">
-            <Button disabled={task !== undefined} onClick={() => void check('test', info.id)} className="px-3! py-1.5! text-sm">
+            <Button disabled={task !== undefined || blocked !== null} onClick={() => void check('test', info.id)} className="px-3! py-1.5! text-sm">
               {task === 'test' ? 'Testing…' : 'Test'}
             </Button>
             <Button
-              disabled={task !== undefined}
+              disabled={task !== undefined || blocked !== null}
               title="Copy the new key first"
               onClick={() => void check('connect', info.id)}
               className="px-3! py-1.5! text-sm"
@@ -56,12 +56,13 @@ export function ProviderItem({ info, connection, spent }: Props): React.JSX.Elem
         ) : (
           <div className="flex items-center gap-4">
             <Link href={info.keysUrl}>Get a key</Link>
-            <Button disabled={task !== undefined} onClick={() => void check('connect', info.id)}>
+            <Button disabled={task !== undefined || blocked !== null} onClick={() => void check('connect', info.id)}>
               {task ? 'Checking…' : 'Paste key'}
             </Button>
           </div>
         )}
       </div>
+      {blocked && <p className="mt-2 text-sm text-amber">{blocked}</p>}
       {result && (
         <p role="status" className={`mt-2 animate-enter text-sm ${result.ok ? 'text-mute' : 'text-amber'}`}>
           {result.message}

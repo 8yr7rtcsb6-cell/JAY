@@ -43,6 +43,8 @@ interface Dependencies {
   clipboard: KeySource
   /** False in local-only mode. */
   mayConnect: () => boolean
+  /** Why JAY's administrator doesn't let this service be used, or null. */
+  blocked?: (id: CloudProviderId) => string | null
 }
 
 export interface Cloud {
@@ -64,7 +66,7 @@ export interface Cloud {
 
 const nameOf = (id: CloudProviderId): string => findProvider(id)?.name ?? id
 
-export function createCloud({ adapters, vault, config, usage, requests, clipboard, mayConnect }: Dependencies): Cloud {
+export function createCloud({ adapters, vault, config, usage, requests, clipboard, mayConnect, blocked = () => null }: Dependencies): Cloud {
   /** Money set aside for replies that are still running, so several at once can't pass a limit. */
   const reserved = new Map<symbol, { id: CloudProviderId; amount: number; spend: QuestionSpend }>()
 
@@ -81,6 +83,7 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
         return {
           id,
           connected: vault.has(id),
+          blocked: blocked(id),
           limit,
           enabled,
           models: models.map((model) => {
@@ -115,6 +118,8 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
   const check = async (id: CloudProviderId, run: () => Promise<string>, key = ''): Promise<CloudCheck> => {
     try {
       if (!mayConnect()) throw new Error(LOCAL_ONLY)
+      const reason = blocked(id)
+      if (reason) throw new Error(reason)
       const message = await run()
       return { ok: true, message, state: await state() }
     } catch (error) {
@@ -140,6 +145,8 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
   const connect = async (id: CloudProviderId): Promise<CloudCheck> => {
     // Before the clipboard is read, because the key couldn't be checked.
     if (!mayConnect()) return { ok: false, message: LOCAL_ONLY, state: await state() }
+    const reason = blocked(id)
+    if (reason) return { ok: false, message: reason, state: await state() }
     const key = (await clipboard.read()).trim()
     const { keyPattern, keyHint } = adapters[id]
     if (!keyPattern.test(key)) {
@@ -201,6 +208,8 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
     const target = parseCloudModel(fullId)
     if (!target) throw new ProviderError('failed', `${fullId} is not a cloud model.`)
     const { id, name } = target.provider
+    const reason = blocked(id)
+    if (reason) throw new ProviderError('connection', reason)
     const model = findModel(id, target.model)
     const price = resolvePrice(id, model, config.get().providers[id].prices[model.id])
     const pictures = turns.reduce((sum, { images = [] }) => sum + images.length, 0)
@@ -328,11 +337,11 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
       return state()
     },
     models: () =>
-      CLOUD_PROVIDERS.filter(({ id }) => vault.has(id)).flatMap(({ id }) =>
+      CLOUD_PROVIDERS.filter(({ id }) => vault.has(id) && !blocked(id)).flatMap(({ id }) =>
         config.get().providers[id].enabled.map((model) => cloudModelId(id, model))
       ),
     vision: () =>
-      CLOUD_PROVIDERS.filter(({ id }) => vault.has(id)).flatMap(({ id }) => {
+      CLOUD_PROVIDERS.filter(({ id }) => vault.has(id) && !blocked(id)).flatMap(({ id }) => {
         const { models, enabled } = config.get().providers[id]
         return models
           .filter((model) => enabled.includes(model.id) && canSee(id, model))

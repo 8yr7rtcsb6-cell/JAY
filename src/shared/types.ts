@@ -163,6 +163,8 @@ export interface CloudModel {
 export interface CloudConnection {
   id: CloudProviderId
   connected: boolean
+  /** Why JAY's administrator doesn't let it be used, or null. */
+  blocked: string | null
   models: CloudModel[]
   /** Ids of the models that show up in JAY. */
   enabled: string[]

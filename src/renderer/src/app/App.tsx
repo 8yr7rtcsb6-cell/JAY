@@ -7,6 +7,7 @@ import { watchLook } from '@/lib/look'
 import { watchCloudCopy } from '@/stores/cloudCopy'
 import { SplitView } from '@/components/SplitView'
 import { TitleBar } from '@/components/TitleBar'
+import { AdminView } from '@/features/admin/AdminView'
 import { AssetsView } from '@/features/assets/AssetsView'
 import { CadView } from '@/features/cad/CadView'
 import { ConnectionsView } from '@/features/connections/ConnectionsView'
@@ -23,6 +24,7 @@ import { flushPersist, startPersist } from '@/lib/persist'
 import { watchPictures } from '@/lib/pictures'
 import { resumeSession, watchSession } from '@/lib/session'
 import { usePolling } from '@/lib/usePolling'
+import { useAdmin } from '@/stores/admin'
 import { useAccount } from '@/stores/account'
 import { useAssets } from '@/stores/assets'
 import { useCad } from '@/stores/cad'
@@ -32,7 +34,6 @@ import { useCouncil } from '@/stores/council'
 import { useDownloads } from '@/stores/downloads'
 import { useFiling } from '@/stores/filing'
 import { useMemory } from '@/stores/memory'
-import { usePlan } from '@/stores/plan'
 import { useProjects } from '@/stores/projects'
 import { useSpeaker } from '@/stores/speaker'
 import { useSystem } from '@/stores/system'
@@ -46,11 +47,14 @@ import { useSkills } from '@/stores/skills'
 import { UltronView } from '@/features/ultron/UltronView'
 import { useUltron } from '@/stores/ultron'
 import { Boundary } from '@/components/Boundary'
+import { AppNotice } from './AppNotice'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SECTIONS, type SectionId } from './sections'
 
 const TELEMETRY_INTERVAL_MS = 2000
 const CONNECTIONS_INTERVAL_MS = 5000
+/** Only asks the main process, which hears from the server once an hour. */
+const STANDING_INTERVAL_MS = 60_000
 
 function SectionView({ section }: { section: SectionId }): React.JSX.Element {
   switch (section) {
@@ -80,6 +84,8 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
       return <ConnectionsView />
     case 'security':
       return <SecurityView />
+    case 'admin':
+      return <AdminView />
     case 'ultron':
       return <UltronView />
     case 'settings':
@@ -92,7 +98,7 @@ async function loadEverything(): Promise<Recovery | null> {
     window.jay.library.load(),
     window.jay.assets.list(),
     useSystem.getState().loadSettings(),
-    usePlan.getState().load(),
+    useAdmin.getState().load(),
     useAccount.getState().load()
   ])
   watchLook()
@@ -142,6 +148,7 @@ export function App(): React.JSX.Element | null {
   const section = useUi((state) => state.section)
   const setupDone = useSystem((state) => state.settings.setupDone)
   const split = useSystem((state) => state.settings.split)
+  const { load: loadStanding } = useAdmin.getState()
   const { refreshConnections, refreshTelemetry, updateSettings } = useSystem.getState()
 
   useEffect(() => {
@@ -193,6 +200,7 @@ export function App(): React.JSX.Element | null {
   }, [status])
   usePolling(refreshTelemetry, TELEMETRY_INTERVAL_MS)
   usePolling(refreshConnections, CONNECTIONS_INTERVAL_MS)
+  usePolling(loadStanding, STANDING_INTERVAL_MS)
 
   // Nothing is editable until saved work is loaded, so it can't be overwritten.
   if (status === 'loading') return null
@@ -205,8 +213,9 @@ export function App(): React.JSX.Element | null {
   }
 
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)]">
       <TitleBar />
+      <AppNotice />
       <main className="relative min-h-0">
         {recovery && <RecoveryNotice recovery={recovery} onClose={() => setRecovery(null)} />}
         {!setupDone && <SetupWizard />}

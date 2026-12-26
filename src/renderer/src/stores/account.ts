@@ -3,8 +3,8 @@ import type { AccountState, LoginId } from '@shared/account'
 import type { Credentials } from '@shared/cloudCopy'
 import type { WorkReply } from '@shared/engineering'
 import type { PlanChoice } from '@shared/plans'
+import { useAdmin } from './admin'
 import { useCloudCopy } from './cloudCopy'
-import { usePlan } from './plan'
 import { useSystem } from './system'
 
 interface AccountStore {
@@ -39,7 +39,7 @@ export const useAccount = create<AccountStore>()((set, get) => {
         return false
       }
       set({ state: reply.value })
-      await Promise.all([usePlan.getState().load(), useSystem.getState().loadSettings(), useCloudCopy.getState().load()])
+      await Promise.all([useAdmin.getState().load(), useSystem.getState().loadSettings(), useCloudCopy.getState().load()])
       return true
     } catch (error) {
       console.error('The account didn’t answer', error)

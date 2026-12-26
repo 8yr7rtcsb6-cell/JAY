@@ -222,6 +222,15 @@ const api: JayApi = {
     setPolicy: (change) => ipcRenderer.invoke(IPC.securityPolicy, change),
     see: () => ipcRenderer.invoke(IPC.securitySee)
   },
+  admin: {
+    standing: () => ipcRenderer.invoke(IPC.adminStanding),
+    refresh: () => ipcRenderer.invoke(IPC.adminRefresh),
+    claim: (claim) => ipcRenderer.invoke(IPC.adminClaim, claim),
+    overview: () => ipcRenderer.invoke(IPC.adminOverview),
+    users: (question) => ipcRenderer.invoke(IPC.adminUsers, question),
+    log: (before) => ipcRenderer.invoke(IPC.adminLog, before),
+    act: (request) => ipcRenderer.invoke(IPC.adminAct, request)
+  },
   plan: { access: () => ipcRenderer.invoke(IPC.planAccess) },
   telemetry: { read: () => ipcRenderer.invoke(IPC.telemetryRead) },
   window: { action: (action) => ipcRenderer.invoke(IPC.windowAction, action) }

@@ -1,6 +1,6 @@
 import type { AccountState, LoginId } from '@shared/account'
 import type { Credentials } from '@shared/cloudCopy'
-import type { PlanChoice } from '@shared/plans'
+import type { Access, PlanChoice } from '@shared/plans'
 import type { ChoiceStore } from '../plan/choice'
 import { CloudCopyError, type Remote } from '../sync/remote'
 import { signInWithBrowser } from './browser'
@@ -32,18 +32,22 @@ interface Dependencies {
   /** Runs after every sign-in, before anything else can use the account. */
   onSignIn: (email: string) => Promise<unknown>
   charging: boolean
+  /** What JAY's administrator decided about this account. */
+  rules?: () => Pick<Access, 'decided' | 'mayPick'>
   now: () => number
   port?: number
 }
 
-export function createAccount({ remote, choices, openBrowser, onSignIn, charging, now, port }: Dependencies): Account {
+export function createAccount({ remote, choices, openBrowser, onSignIn, charging, rules = () => ({ decided: null, mayPick: true }), now, port }: Dependencies): Account {
   let waiting: AbortController | null = null
   let mustSetPassword = false
 
   const state = async (): Promise<AccountState> => {
     const account = await remote.account()
     const choice = choices.get()
-    return { email: account?.email ?? null, choice, mustChoose: account !== null && choice?.account !== account.id, mustSetPassword }
+    // There is nothing to choose for someone whose plan was decided.
+    const mustChoose = account !== null && choice?.account !== account.id && rules().decided === null
+    return { email: account?.email ?? null, choice, mustChoose, mustSetPassword }
   }
 
   /** Someone who picked a plan on another computer isn't asked again. */
@@ -114,6 +118,7 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, charging
         if (!account) throw new CloudCopyError('Sign in first. JAY Professional belongs to an account.')
         // Once plans cost money, only a payment opens Professional. A click never does.
         if (charging) throw new CloudCopyError('JAY Professional can’t be bought yet.')
+        if (!rules().mayPick) throw new CloudCopyError('JAY’s administrator decides who has Professional, so you can’t pick it yourself.')
       }
       const choice = { plan, billing, at: now() }
       if (account) await remote.saveChoice(choice)
