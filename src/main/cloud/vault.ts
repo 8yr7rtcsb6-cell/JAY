@@ -1,5 +1,6 @@
+import type { Seal } from '../security/seal'
 import { isRecord } from '../services/guards'
-import { createJsonFile } from '../services/jsonFile'
+import type { JsonFile } from '../services/jsonFile'
 
 /** The operating system's credential store. */
 export interface Cipher {
@@ -9,8 +10,6 @@ export interface Cipher {
 }
 
 export interface Vault {
-  /** False when keys can only be held in memory until JAY closes. */
-  isSecure: () => Promise<boolean>
   has: (id: string) => boolean
   /** Null when there is no key. Fails when the system won't unlock it. */
   get: (id: string) => Promise<string | null>
@@ -18,45 +17,40 @@ export interface Vault {
   remove: (id: string) => Promise<void>
 }
 
-/**
- * Keeps API keys. Only text sealed by the operating system is written to disk.
- * Without a secure store nothing is written at all.
- */
-export async function createVault(path: string, cipher: Cipher): Promise<Vault> {
-  const file = createJsonFile(path, { private: true })
-  const sealed = new Map<string, string>()
-  const session = new Map<string, string>()
+/** Written on a computer without a credential store. Text from the system's store never has a colon. */
+const OWN = 'own:'
 
+/**
+ * Keeps API keys and sign-ins. Each is sealed with the account's key, and that again by the operating
+ * system where it can. The file around them is sealed too, so not even their names can be read.
+ */
+export async function createVault(file: JsonFile, cipher: Cipher, seal: Seal): Promise<Vault> {
+  const kept = new Map<string, string>()
   const saved = await file.read()
   if (isRecord(saved)) {
     for (const [id, value] of Object.entries(saved)) {
-      if (typeof value === 'string') sealed.set(id, value)
+      if (typeof value === 'string') kept.set(id, value)
     }
   }
-  const save = (): Promise<void> => file.write(Object.fromEntries(sealed))
+  const save = (): Promise<void> => file.write(Object.fromEntries(kept))
+  const place = (id: string): string => `credential/${id}`
 
   return {
-    isSecure: cipher.isSecure,
-    has: (id) => session.has(id) || sealed.has(id),
+    has: (id) => kept.has(id),
     async get(id) {
-      const held = session.get(id)
-      if (held !== undefined) return held
-      const value = sealed.get(id)
-      return value === undefined ? null : cipher.open(Buffer.from(value, 'base64'))
+      const value = kept.get(id)
+      if (value === undefined) return null
+      const inner = value.startsWith(OWN) ? value.slice(OWN.length) : await cipher.open(Buffer.from(value, 'base64'))
+      // From before there were accounts, only the operating system sealed it.
+      return inner.startsWith('jay1:') ? seal.openText(inner, place(id)) : inner
     },
     async set(id, secret) {
-      if (await cipher.isSecure()) {
-        sealed.set(id, (await cipher.seal(secret)).toString('base64'))
-        session.delete(id)
-        await save()
-        return
-      }
-      session.set(id, secret)
-      if (sealed.delete(id)) await save()
+      const inner = seal.closeText(secret, place(id))
+      kept.set(id, (await cipher.isSecure()) ? (await cipher.seal(inner)).toString('base64') : `${OWN}${inner}`)
+      await save()
     },
     async remove(id) {
-      session.delete(id)
-      if (sealed.delete(id)) await save()
+      if (kept.delete(id)) await save()
     }
   }
 }

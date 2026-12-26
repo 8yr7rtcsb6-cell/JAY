@@ -5,7 +5,7 @@ import { AssetError } from '../assets/check'
 import { LibraryError } from '../memory/database'
 import type { Desk } from '../memory/desk'
 import {
-  parseBackupName, parseFiling, parseFolderList, parseKeep, parsePicture, parseQuery, parseRef, parseRefs, parseSave, parseSession, parseVersion,
+  parseBackupName, parseFiling, parseFolderList, parseKeep, parsePicture, parseQuery, parseRef, parseRefs, parseSave, parseSecret, parseSession, parseVersion,
   parseWhat, parseWipe
 } from '../memory/parse'
 
@@ -67,5 +67,5 @@ export function registerLibrary(handle: Handle, desk: Desk): void {
   handle(IPC.backupRestore, (_, input) => reply(() => nothing(desk.goBackTo(parseBackupName(input)))))
   handle(IPC.backupRemove, (_, input) => reply(() => nothing(library.backups.remove(parseBackupName(input)))))
   handle(IPC.backupSave, () => reply(() => desk.saveBackup()))
-  handle(IPC.backupOpen, () => reply(() => desk.openBackup()))
+  handle(IPC.backupOpen, (_, input) => reply(() => desk.openBackup(parseSecret(input))))
 }

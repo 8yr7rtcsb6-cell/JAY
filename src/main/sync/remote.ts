@@ -44,7 +44,6 @@ type Known = Pick<PlanChoice, 'plan' | 'billing' | 'at'>
 
 export interface Remote {
   account: () => Promise<{ id: string; email: string } | null>
-  remembers: () => Promise<boolean>
   /** Both answer with the plan the account remembers, or null. */
   signIn: (credentials: Credentials) => Promise<Known | null>
   exchange: (code: string, verifier: string) => Promise<Known | null>
@@ -52,6 +51,11 @@ export interface Remote {
   logins: () => Promise<LoginId[]>
   loginAddress: (login: LoginId, back: string, challenge: string) => string
   saveChoice: (choice: Known) => Promise<void>
+  /** Asks Supabase for the email with the link that signs in without the password. */
+  sendReset: (email: string, back: string, challenge: string) => Promise<void>
+  setPassword: (password: string) => Promise<void>
+  /** Ends every sign-in of this account, also on other computers. */
+  signOutEverywhere: () => Promise<void>
   /** Forgets the sign-in here, and at Supabase when it can be reached. */
   signOut: () => Promise<void>
   /** What changed after this revision, oldest first. An empty list means that was all. */
@@ -73,6 +77,8 @@ const REASONS: Record<string, string> = {
   user_already_exists: 'There is already an account with this email. Sign in instead.',
   email_exists: 'There is already an account with this email. Sign in instead.',
   weak_password: 'That password is too easy to guess. Use a longer one.',
+  same_password: 'That is the password you have now.',
+  reauthentication_needed: 'Supabase wants a fresh sign-in for this. Sign out, sign in, then try again.',
   signup_disabled: 'This Supabase project doesn’t take new accounts.',
   email_address_invalid: 'Supabase doesn’t accept this email address.',
   email_address_not_authorized: 'Supabase only sends mail to members of the project’s team until you set up your own mail server there.',
@@ -171,7 +177,6 @@ export function createRemote({ project, vault, mayConnect, now = Date.now }: Opt
       const saved = await session()
       return saved && { id: saved.id, email: saved.email }
     },
-    remembers: vault.isSecure,
 
     async signIn({ email, password, create }) {
       if (!create) return enter(await call('/auth/v1/token?grant_type=password', { body: { email, password } }))
@@ -194,6 +199,17 @@ export function createRemote({ project, vault, mayConnect, now = Date.now }: Opt
       `${project.url}/auth/v1/authorize?${new URLSearchParams({ provider: login, redirect_to: back, code_challenge: challenge, code_challenge_method: 's256' })}`,
 
     saveChoice: async (choice) => void (await call('/auth/v1/user', { method: 'PUT', body: { data: { jay_plan: choice } }, token: await token() })),
+
+    sendReset: async (email, back, challenge) =>
+      void (await call(`/auth/v1/recover?${new URLSearchParams({ redirect_to: back })}`, { body: { email, code_challenge: challenge, code_challenge_method: 's256' } })),
+
+    setPassword: async (password) => void (await call('/auth/v1/user', { method: 'PUT', body: { password }, token: await token() })),
+
+    async signOutEverywhere() {
+      await call('/auth/v1/logout?scope=global', { token: await token() })
+      pass = null
+      await vault.remove(SESSION)
+    },
 
     async signOut() {
       const held = pass

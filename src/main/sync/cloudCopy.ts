@@ -44,7 +44,7 @@ function* batches(items: Waiting[]): Generator<Waiting[]> {
 /** Keeps the library here and the copy in Supabase alike. JAY never waits for it: it works from its own file. */
 export function createCloudCopy({ remote, library, settings, inTurn, approve, now }: Dependencies): CloudCopy {
   let at: number | null = null
-  const state = async (): Promise<CloudCopyState> => ({ account: (await remote.account())?.email ?? null, remembers: await remote.remembers(), at })
+  const state = async (): Promise<CloudCopyState> => ({ account: (await remote.account())?.email ?? null, at })
 
   const run = async (): Promise<CloudCopyResult> => {
     const account = await remote.account()

@@ -18,17 +18,19 @@ export interface BrowserLogin {
 interface Options {
   /** The address to open, given where to come back to and the fingerprint of the verifier. */
   address: (back: string, challenge: string) => string
+  /** Opens the browser. For an email with a link there is nothing to open, and this sends it. */
   open: (address: string) => Promise<unknown>
   signal: AbortSignal
   port?: number
+  patience?: number
 }
 
 /** Signs in with the user's own browser, so JAY never sees a Google or Apple password. */
-export function signInWithBrowser({ address, open, signal, port = CALLBACK_PORT }: Options): Promise<BrowserLogin> {
+export function signInWithBrowser({ address, open, signal, port = CALLBACK_PORT, patience = PATIENCE_MS }: Options): Promise<BrowserLogin> {
   const verifier = randomBytes(48).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
   const back = `http://127.0.0.1:${port}${PATH}`
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)])
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(patience)])
 
   return new Promise((resolve, reject) => {
     const server = createServer((request, response) => {
@@ -52,7 +54,7 @@ export function signInWithBrowser({ address, open, signal, port = CALLBACK_PORT 
     limit.addEventListener('abort', stop)
     server.once('error', () => finish(() => reject(new CloudCopyError('Another program is using the connection JAY needs for this. Close other copies of JAY and try again.'))))
     server.listen(port, '127.0.0.1', () => {
-      open(address(back, challenge)).catch(() => finish(() => reject(new CloudCopyError('JAY couldn’t open your browser.'))))
+      open(address(back, challenge)).catch((error: unknown) => finish(() => reject(error instanceof CloudCopyError ? error : new CloudCopyError('JAY couldn’t open your browser.'))))
     })
   })
 }

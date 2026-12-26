@@ -260,9 +260,9 @@ describe('staying on this computer', () => {
   })
 
   it('lets the window load nothing from the network', () => {
-    expect(mayLoad('file:///app/index.html', undefined)).toBe(true)
+    expect(mayLoad('jay-app://window/index.html', undefined)).toBe(true)
     expect(mayLoad('data:image/png;base64,AA==', undefined)).toBe(true)
-    for (const url of ['https://odml.pa.googleapis.com/v1/log', 'http://127.0.0.1:11434/api/tags', 'wss://example.com']) {
+    for (const url of ['file:///etc/passwd', 'jay-app://elsewhere/index.html', 'https://odml.pa.googleapis.com/v1/log', 'http://127.0.0.1:11434/api/tags', 'wss://example.com']) {
       expect(mayLoad(url, undefined)).toBe(false)
       expect(mayLoad(url, 'http://localhost:5173')).toBe(false)
     }

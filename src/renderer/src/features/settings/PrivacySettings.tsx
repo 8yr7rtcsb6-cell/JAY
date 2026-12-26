@@ -15,7 +15,7 @@ export function LocalOnlySwitch(): React.JSX.Element {
   return (
     <Switch
       label="Local-only mode"
-      hint="JAY sends nothing over the internet: no paid AI, no account or cloud copy, no downloads, no websites or web searches, and no Ollama or Whisper on another computer. What is running stops."
+      hint="JAY sends nothing over the internet: no paid AI, no online account or cloud copy, no downloads, no websites or web searches, and no Ollama or Whisper on another computer. What is running stops."
       checked={localOnly}
       onChange={(next) => void update({ localOnly: next })}
     />
@@ -53,7 +53,7 @@ function WaysOut(): React.JSX.Element {
       <Way name="Cloud copy" tab="copy">
         {localOnly ? 'Blocked.' : account === null || account === undefined ? 'Off. You aren’t signed in.' : cloudCopy.auto ? 'On. Goes to JAY’s Supabase project by itself.' : 'Only when you press Sync now.'}
       </Way>
-      <Way name="Account" tab="plans">
+      <Way name="Online account" tab="plans">
         {localOnly ? 'Blocked.' : account === null || account === undefined ? 'You have none here, or aren’t signed in.' : 'Supabase stores your email address and the plan you picked.'}
       </Way>
       <Way name="Local AI and speech" tab={away[0] === 'Whisper' ? 'voice' : 'local'}>

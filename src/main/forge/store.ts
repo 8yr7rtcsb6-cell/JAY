@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseMachine, type ForgeData, type ForgeEntry, type ForgeJob, type Machine } from '@shared/forge'
+import type { Safe } from '../security/safe'
+import { SealError } from '../security/seal'
 import { isRecord } from '../services/guards'
-import { createJsonFile } from '../services/jsonFile'
 import { ForgeError } from './gcode'
 
 export const MOST_JOBS = 30
@@ -48,9 +49,9 @@ const looksLikeJob = (value: unknown): value is ForgeJob =>
   typeof value['name'] === 'string' && typeof value['machine'] === 'string' && isRecord(value['facts']) && Array.isArray(value['findings']) && typeof value['simulationOnly'] === 'boolean'
 
 /** Machines, prepared files and the logbook, in a folder of their own. */
-export async function createForgeStore(folder: string): Promise<ForgeStore> {
+export async function createForgeStore(folder: string, safe: Safe): Promise<ForgeStore> {
   const files = join(folder, 'files')
-  const lists = { machines: createJsonFile(join(folder, 'machines.json')), jobs: createJsonFile(join(folder, 'jobs.json')), log: createJsonFile(join(folder, 'log.json')) }
+  const lists = { machines: safe.json(join(folder, 'machines.json')), jobs: safe.json(join(folder, 'jobs.json')), log: safe.json(join(folder, 'log.json')) }
   const [machines, jobs, log] = await Promise.all([lists.machines.read(), lists.jobs.read(), lists.log.read()])
   const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
   const data: ForgeData = {
@@ -70,14 +71,17 @@ export async function createForgeStore(folder: string): Promise<ForgeStore> {
     saveMachines: () => lists.machines.write(data.machines.map(({ secret: _, ...machine }) => machine)),
     async addJob(job, file) {
       await mkdir(files, { recursive: true })
-      await writeFile(pathOf(job.id), file)
+      await safe.write(pathOf(job.id), file)
       data.jobs = [job, ...data.jobs]
       for (const old of data.jobs.slice(MOST_JOBS)) await removeJob(old.id)
       await lists.jobs.write(data.jobs)
     },
     removeJob,
     async readJob(job) {
-      const file = await readFile(pathOf(job.id)).catch(() => null)
+      const file = await safe.read(pathOf(job.id)).catch((error: unknown) => {
+        if (error instanceof SealError) throw new ForgeError('The file has changed since JAY checked it, so it can’t be used. Make it again.')
+        return null
+      })
       if (!file) throw new ForgeError('The file is gone. Make it again.')
       if (sha256(file) !== job.sha256) throw new ForgeError('The file has changed since JAY checked it, so it can’t be used. Make it again.')
       return new Uint8Array(file)

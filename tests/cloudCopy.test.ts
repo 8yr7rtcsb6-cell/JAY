@@ -11,6 +11,7 @@ import { parseCredentials } from '../src/main/ipc/cloudCopy'
 import { createLibraryStore, type LibraryStore } from '../src/main/memory/store'
 import { createCloudCopy, type CloudCopy } from '../src/main/sync/cloudCopy'
 import { createRemote, type OutgoingItem, type Remote, type RemoteItem } from '../src/main/sync/remote'
+import { plainFile, testSafe, testSeal } from './safe'
 
 const ALL: CollectionName[] = ['memories', 'conversations', 'projects', 'designs', 'councils']
 const cleanUp: (() => void)[] = []
@@ -33,13 +34,15 @@ function fakeCloud(): { rows: Map<string, RemoteItem>; remote: (user?: string) =
     before,
     remote: (user = 'user') => ({
       account: async () => ({ id: user, email: 'someone@example.com' }),
-      remembers: async () => true,
       signIn: async () => null,
       exchange: async () => null,
       logins: async () => [],
       loginAddress: () => '',
       saveChoice: async () => undefined,
       signOut: async () => undefined,
+      sendReset: async () => undefined,
+      setPassword: async () => undefined,
+      signOutEverywhere: async () => undefined,
       pull: async (after) => [...rows.values()].filter((row) => row.revision > after).sort((a, b) => a.revision - b.revision).slice(0, 2),
       push: async (items) => {
         const first = before.push
@@ -57,8 +60,11 @@ interface Computer extends CloudCopy {
   save: (name: CollectionName, put: unknown[], remove?: string[]) => Promise<void>
 }
 
+let computers = 0
 async function computer(remote: Remote, kinds = { list: ALL }): Promise<Computer> {
-  const library = await createLibraryStore(await mkdtemp(join(tmpdir(), 'jay-copy-')))
+  const at = await mkdtemp(join(tmpdir(), 'jay-copy-'))
+  // Each computer has its own key.
+  const library = await createLibraryStore(at, testSafe(at, ++computers))
   cleanUp.push(library.close)
   const copy = createCloudCopy({ remote, library, settings: () => ({ auto: true, kinds: kinds.list }), inTurn: (run) => run(), approve: async () => true, now: Date.now })
   return { ...copy, library, save: (name, put, remove = []) => library.save({ epoch: library.load().epoch, name, put, remove }) }
@@ -219,7 +225,7 @@ describe('signing in', () => {
     const time = { now: 0 }
     const remote = createRemote({
       project: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'public' },
-      vault: await createVault(file, cipher), mayConnect: () => allowed.yes, now: () => time.now
+      vault: await createVault(plainFile(file), cipher, testSeal()), mayConnect: () => allowed.yes, now: () => time.now
     })
     return { calls, file, allowed, time, remote }
   }

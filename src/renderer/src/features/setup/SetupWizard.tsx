@@ -36,7 +36,7 @@ function Account(): React.JSX.Element {
   if (state === null || state.email === null) {
     return (
       <>
-        <p>Sign in or create an account to see the plans and choose one. You can also go on without: that is JAY Community, it’s free, and you can sign in later in Settings.</p>
+        <p>To see the plans and choose one, sign in online or create an online account. It is separate from the account you just opened JAY with. You can also go on without: that is JAY Community, it’s free, and you can sign in later in Settings.</p>
         <SignIn />
         <AccountNotice />
       </>
@@ -54,7 +54,7 @@ function Account(): React.JSX.Element {
 function Privacy(): React.JSX.Element {
   return (
     <>
-      <p>JAY keeps everything in a file on this computer and has no tracking. It only goes online for things you ask for. If you want none of that, switch it off here.</p>
+      <p>JAY keeps everything encrypted on this computer and has no tracking. It only goes online for things you ask for. If you want none of that, switch it off here.</p>
       <LocalOnlySwitch />
       <p className="text-sm text-mute">Local-only mode also blocks the downloads in the next steps. You can switch it on afterwards instead, in Settings under Privacy.</p>
       <RememberSwitches />
@@ -205,7 +205,7 @@ function Done(): React.JSX.Element {
 const FIRST = { title: 'Hello, I’m JAY', name: 'You', Body: Welcome }
 const STEPS = [
   FIRST,
-  { title: 'Your account and plan', name: 'Account', Body: Account },
+  { title: 'Online account and plan', name: 'Account', Body: Account },
   { title: 'What stays private', name: 'Privacy', Body: Privacy },
   { title: 'An AI of your own', name: 'AI', Body: LocalAi },
   { title: 'Talking with me', name: 'Voice', Body: Voice },
@@ -270,7 +270,7 @@ export function SetupWizard(): React.JSX.Element {
             </Button>
           )}
           <Button primary={!isAccount || !account?.mustChoose} disabled={isAccount && (busy || account?.mustChoose)} onClick={() => void next()}>
-            {last ? 'Start' : isAccount && account?.email === null ? 'Go on without an account' : 'Next'}
+            {last ? 'Start' : isAccount && account?.email === null ? 'Go on without' : 'Next'}
           </Button>
         </footer>
       </section>

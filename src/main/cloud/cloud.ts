@@ -71,7 +71,6 @@ export function createCloud({ adapters, vault, config, usage, requests, clipboar
   const state = async (): Promise<CloudState> => {
     const { providers, totalLimit, caps } = config.get()
     return {
-      keysAreSaved: await vault.isSecure(),
       pricesDate: PRICES_DATE,
       totalLimit,
       caps,

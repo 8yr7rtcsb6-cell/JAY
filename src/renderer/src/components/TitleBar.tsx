@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useKeyLabels } from '@/lib/keys'
+import { useAuth } from '@/stores/auth'
 import { useSystem } from '@/stores/system'
 import { SECTIONS } from '@/app/sections'
 import { useUi } from '@/stores/ui'
@@ -20,7 +21,8 @@ function Navigation(): React.JSX.Element {
     if (!nav) return
     const measure = (): void => {
       const tab = nav.querySelector<HTMLElement>('[aria-current]')
-      if (tab) setMarker({ left: tab.offsetLeft, width: tab.offsetWidth })
+      // Security has no tab, so there is nothing to mark.
+      setMarker((last) => (tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : { ...last, width: 0 }))
     }
     measure()
     const observer = new ResizeObserver(measure) // fires once fonts have loaded
@@ -51,11 +53,27 @@ function Navigation(): React.JSX.Element {
   )
 }
 
+/** The system draws them on a Mac. */
+export function WindowButtons(): React.JSX.Element | null {
+  if (window.jay.platform === 'darwin') return null
+  return (
+    <div className="flex shrink-0">
+      <IconButton icon="minimize" label="Minimize" onClick={() => void window.jay.window.action('minimize')} />
+      <IconButton icon="maximize" label="Maximize" onClick={() => void window.jay.window.action('toggle-maximize')} />
+      <IconButton icon="close" label="Close" onClick={() => void window.jay.window.action('close')} />
+    </div>
+  )
+}
+
 export function TitleBar(): React.JSX.Element {
   const isMac = window.jay.platform === 'darwin'
   const saveFailed = useUi((state) => state.saveFailed)
 
   const localOnly = useSystem((state) => state.settings.localOnly)
+  const section = useUi((state) => state.section)
+  const signOut = useAuth((state) => state.signOut)
+  const email = useAuth((state) => state.state?.me?.email ?? '')
+  const isAdmin = useAuth((state) => state.state?.me?.role === 'admin')
 
   return (
     <header className={`drag flex h-12 items-center pr-2 ${isMac ? 'pl-24' : 'pl-5'}`}>
@@ -69,25 +87,11 @@ export function TitleBar(): React.JSX.Element {
       <p role="status" className="ml-auto truncate pl-3 empty:hidden text-sm text-amber">
         {saveFailed && 'Changes not saved'}
       </p>
-      {!isMac && (
-        <div className="ml-auto flex shrink-0">
-          <IconButton
-            icon="minimize"
-            label="Minimize"
-            onClick={() => void window.jay.window.action('minimize')}
-          />
-          <IconButton
-            icon="maximize"
-            label="Maximize"
-            onClick={() => void window.jay.window.action('toggle-maximize')}
-          />
-          <IconButton
-            icon="close"
-            label="Close"
-            onClick={() => void window.jay.window.action('close')}
-          />
-        </div>
-      )}
+      <div className="ml-auto flex shrink-0">
+        {isAdmin && <IconButton icon="shield" label="Security" pressed={section === 'security'} onClick={() => useUi.getState().go('security')} />}
+        <IconButton icon="lock" label={`Sign out ${email}`} onClick={() => void signOut()} />
+        <WindowButtons />
+      </div>
     </header>
   )
 }

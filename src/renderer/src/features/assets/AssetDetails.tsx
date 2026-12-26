@@ -73,6 +73,11 @@ export function AssetDetails({ asset, onClose }: { asset: Asset; onClose: () => 
       setNotice(`The ${target.toUpperCase()} file couldn’t be made.`)
     }
   }
+  const saveOriginal = async (): Promise<void> => {
+    setNotice('')
+    const reply = await window.jay.assets.saveOriginal(id).catch(() => ({ ok: false as const, message: 'The file couldn’t be saved there.' }))
+    if (!reply.ok) setNotice(reply.message)
+  }
   const discard = (): void => {
     const users = projectsUsing(id)
     if (users.length > 0) return setNotice(`It’s part of ${users.join(', ')}. Remove it there first.`)
@@ -175,8 +180,8 @@ export function AssetDetails({ asset, onClose }: { asset: Asset; onClose: () => 
         )}
       </div>
       <div className="flex justify-between gap-2">
-        <Button className="py-1.5! text-sm" onClick={() => void window.jay.assets.reveal(id)}>
-          Show original
+        <Button className="py-1.5! text-sm" onClick={() => void saveOriginal()}>
+          Save original
         </Button>
         <ConfirmButton label="Delete" target={asset.name} onConfirm={discard} />
       </div>

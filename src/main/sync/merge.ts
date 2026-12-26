@@ -1,12 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
 import type { CloudCopyResult } from '@shared/cloudCopy'
 import type { CollectionName, Library } from '@shared/types'
+import { GONE } from '../memory/database'
 import { COLLECTION_NAMES } from '../services/collections'
 import type { OutgoingItem, PushAnswer, RemoteItem } from './remote'
 
-/** Marks something that is deleted on both sides. */
-const GONE = 'gone'
 /** The database takes 5 MB for one item. */
 const MOST_BYTES = 4_900_000
 
@@ -30,7 +29,22 @@ export interface Merge {
   sent: (items: Waiting[], answers: PushAnswer[]) => void
 }
 
+/** An item as it is, opened. `folder` is a name. */
+export interface Here {
+  kind: CollectionName
+  id: string
+  data: string
+  folder: string | null
+}
+
 interface Dependencies {
+  /** Null for something that is deleted or was never here. */
+  here: (kind: string, id: string) => Here | null
+  allHere: () => Here[]
+  /** The id of the folder with this name, which is made when it isn't there. */
+  folderCalled: (name: string) => string
+  /** Tells whether something changed. */
+  print: (data: string, folder: string | null) => string
   one: <T>(sql: string, ...values: SQLInputValue[]) => T | undefined
   many: <T>(sql: string, ...values: SQLInputValue[]) => T[]
   run: (sql: string, ...values: SQLInputValue[]) => void
@@ -42,8 +56,6 @@ interface Dependencies {
   toBin: (kind: CollectionName, id: string) => void
   purge: (items: { kind: CollectionName; id: string }[]) => Promise<unknown>
 }
-
-const printOf = (data: string, folder: string | null): string => createHash('sha256').update(`${folder ?? ''}\n${data}`).digest('hex')
 
 /** The same text for the same content, whatever the order of its fields and whenever it was saved. */
 const canonical = (value: unknown): string =>
@@ -64,7 +76,7 @@ function renamed(item: Item): Item {
 }
 
 /** Works on the tables of the library. `synced` holds what both sides agreed on last. */
-export function createMerge({ one, many, run, together, mark, setMark, parse, put, toBin, purge }: Dependencies): Merge {
+export function createMerge({ here, allHere, folderCalled, print: printOf, one, many, run, together, mark, setMark, parse, put, toBin, purge }: Dependencies): Merge {
   const kinds = (): CollectionName[] => {
     const saved = mark('cloud-kinds')?.split(',') ?? []
     return COLLECTION_NAMES.filter((name) => saved.includes(name))
@@ -72,15 +84,8 @@ export function createMerge({ one, many, run, together, mark, setMark, parse, pu
   const agree = (kind: string, id: string, revision: number, print: string): void =>
     run('INSERT INTO synced VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET revision = excluded.revision, print = excluded.print', kind, id, revision, print)
   const agreed = (kind: string, id: string) => one<{ revision: number; print: string }>('SELECT revision, print FROM synced WHERE kind = ? AND id = ?', kind, id)
-  const here = (kind: string, id: string) =>
-    one<{ data: string; folder: string | null }>('SELECT data, (SELECT name FROM folders WHERE folders.id = items.folder) AS folder FROM items WHERE kind = ? AND id = ? AND deleted IS NULL', kind, id)
   const file = (kind: string, id: string, name: string | null): void => {
-    let folder = name === null ? null : one<{ id: string }>('SELECT id FROM folders WHERE name = ?', name)?.id
-    if (folder === undefined && name !== null) {
-      folder = randomUUID()
-      run('INSERT INTO folders VALUES (?, ?, (SELECT count(*) FROM folders))', folder, name)
-    }
-    run('UPDATE items SET folder = ? WHERE kind = ? AND id = ?', folder ?? null, kind, id)
+    run('UPDATE items SET folder = ? WHERE kind = ? AND id = ?', name === null ? null : folderCalled(name), kind, id)
   }
 
   return {
@@ -115,7 +120,7 @@ export function createMerge({ one, many, run, together, mark, setMark, parse, pu
         const last = agreed(kind, id)
         if (last && last.revision >= revision) return true
         const local = here(kind, id)
-        const changed = local !== undefined && last?.print !== printOf(local.data, local.folder)
+        const changed = local !== null && last?.print !== printOf(local.data, local.folder)
         if (data === null) {
           agree(kind, id, revision, GONE)
           // Deleted there and changed here: the change is worth more, and goes out again.
@@ -166,10 +171,7 @@ export function createMerge({ one, many, run, together, mark, setMark, parse, pu
       const known = new Map(many<{ kind: CollectionName; id: string; revision: number; print: string }>('SELECT * FROM synced').map((row) => [`${row.kind} ${row.id}`, row]))
       const items: Waiting[] = []
       let tooLarge = 0
-      const rows = many<{ kind: CollectionName; id: string; data: string; folder: string | null }>(
-        'SELECT kind, id, data, (SELECT name FROM folders WHERE folders.id = items.folder) AS folder FROM items WHERE deleted IS NULL ORDER BY n'
-      )
-      for (const { kind, id, data, folder } of rows) {
+      for (const { kind, id, data, folder } of allHere()) {
         const last = known.get(`${kind} ${id}`)
         known.delete(`${kind} ${id}`)
         const print = printOf(data, folder)

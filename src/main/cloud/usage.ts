@@ -1,7 +1,7 @@
 import { findProvider, type CloudProviderId } from '@shared/providers'
 import type { CloudUsage } from '@shared/types'
 import { isRecord } from '../services/guards'
-import { createJsonFile } from '../services/jsonFile'
+import type { JsonFile } from '../services/jsonFile'
 
 export interface UsageEntry {
   provider: CloudProviderId
@@ -44,8 +44,7 @@ export const monthOf = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 
 /** Counts tokens and money only. What was said is not in here. */
-export async function createUsageStore(path: string, now: () => Date): Promise<UsageStore> {
-  const file = createJsonFile(path)
+export async function createUsageStore(file: JsonFile, now: () => Date): Promise<UsageStore> {
   const saved = await file.read()
   let rows = Array.isArray(saved) ? saved.map(parseRow).filter((row) => row !== null) : []
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { type Backup, type BackupKind, type LibraryOverview } from '@shared/library'
 import { Button, ConfirmButton } from '@/components/Button'
 import { formatBytes } from '@/features/assets/size'
+import { PasswordField } from '@/features/security/PasswordField'
 import { flushPersist } from '@/lib/persist'
 import { tell, type Notice } from './tell'
 
@@ -29,11 +30,20 @@ export function BackupList({ overview: { backups }, onChange }: Props): React.JS
     setNotice(await start().finally(() => setBusy(null)))
     onChange()
   }
+  const [locked, setLocked] = useState(false)
+  const [secret, setSecret] = useState('')
   const { library } = window.jay
+  const open = (key?: string): Promise<void> =>
+    run('Opening the backup', async () => {
+      const reply = await library.openBackup(key)
+      setLocked(reply.ok ? reply.value === 'locked' : key !== undefined)
+      if (!reply.ok) return { text: reply.message, good: false }
+      return reply.value === 'done' ? { text: 'Done.', good: true } : null
+    })
   return (
     <>
       <p className="mb-4 max-w-prose text-mute">
-        JAY makes a backup every day and keeps seven days and four weeks. Those are on the same disk and don’t hold 3D model files. For another disk or computer, save a full backup.
+        JAY makes a backup every day and keeps seven days and four weeks. Those are on the same disk and don’t hold 3D model files. For another disk or computer, save a full backup. All of them are encrypted, and a full backup opens with the password or recovery code you have when you make it.
       </p>
       <div className="mb-5 flex flex-wrap gap-2">
         <Button disabled={busy !== null} onClick={() => void run('Making a backup', () => tell(library.backUp(), 'Backed up.'))}>
@@ -42,10 +52,29 @@ export function BackupList({ overview: { backups }, onChange }: Props): React.JS
         <Button primary disabled={busy !== null} onClick={() => void run('Saving a full backup', () => tell(library.saveBackup(), 'Saved, and checked that it can be read.'))}>
           Save a full backup
         </Button>
-        <Button disabled={busy !== null} onClick={() => void run('Opening the backup', () => tell(library.openBackup(), 'Done.'))}>
+        <Button disabled={busy !== null} onClick={() => void open()}>
           Open a backup file
         </Button>
       </div>
+      {locked && (
+        <form
+          aria-label="Unlock the backup"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void open(secret).then(() => setSecret(''))
+          }}
+          className="mb-5 max-w-md space-y-3 rounded-xl border border-line bg-hull p-4"
+        >
+          <p>This backup is from another account, or from before you changed computers. Enter the password or recovery code that account had when the backup was made.</p>
+          <PasswordField autoFocus label="Password or recovery code" value={secret} onChange={setSecret} />
+          <div className="flex gap-2">
+            <Button primary type="submit" disabled={secret === '' || busy !== null}>
+              Open it
+            </Button>
+            <Button onClick={() => setLocked(false)}>Cancel</Button>
+          </div>
+        </form>
+      )}
       {busy && <p className="mb-4 animate-pulse text-mute">{busy}…</p>}
       {notice && (
         <p role="status" className={`mb-4 ${notice.good ? 'text-cyan' : 'text-amber'}`}>

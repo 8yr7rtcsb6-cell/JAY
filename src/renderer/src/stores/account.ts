@@ -12,12 +12,16 @@ interface AccountStore {
   state: AccountState | null
   /** Null until Supabase was asked, or when it didn't answer. */
   logins: LoginId[] | null
-  busy: 'email' | 'plan' | 'sign-out' | LoginId | null
+  busy: 'email' | 'forgot' | 'password' | 'plan' | 'sign-out' | LoginId | null
   notice: string | null
   load: () => Promise<void>
   loadLogins: () => Promise<void>
   signIn: (credentials: Credentials) => Promise<boolean>
   signInWith: (login: LoginId) => Promise<void>
+  /** Waits until the link in the email was opened. */
+  forgot: (email: string) => Promise<void>
+  setPassword: (password: string) => Promise<boolean>
+  signOutEverywhere: () => Promise<void>
   cancel: () => void
   signOut: () => Promise<void>
   choose: (choice: Pick<PlanChoice, 'plan' | 'billing'>) => Promise<void>
@@ -60,6 +64,9 @@ export const useAccount = create<AccountStore>()((set, get) => {
     },
     signIn: (credentials) => ask('email', () => window.jay.account.signIn(credentials)),
     signInWith: async (login) => void (await ask(login, () => window.jay.account.signInWith(login))),
+    forgot: async (email) => void (await ask('forgot', () => window.jay.account.forgot(email))),
+    setPassword: (password) => ask('password', () => window.jay.account.setPassword(password)),
+    signOutEverywhere: async () => void (await ask('sign-out', window.jay.account.signOutEverywhere)),
     cancel: () => void window.jay.account.cancel(),
     signOut: async () => void (await ask('sign-out', window.jay.account.signOut)),
     choose: async (choice) => void (await ask('plan', () => window.jay.account.choose(choice)))

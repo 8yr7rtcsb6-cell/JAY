@@ -1,5 +1,6 @@
-import { BrowserWindow, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, shell, systemPreferences } from 'electron'
 import { join } from 'node:path'
+import { PAGE, servePage } from './page'
 
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen', 'media'])
 
@@ -23,7 +24,7 @@ async function askForMedia(types: readonly ('video' | 'audio')[], mayUse: MediaR
  */
 export function mayLoad(url: string, devServerUrl: string | undefined): boolean {
   const { protocol, host } = new URL(url)
-  if (['file:', 'data:', 'blob:', 'devtools:'].includes(protocol)) return true
+  if (['data:', 'blob:', 'devtools:'].includes(protocol) || (protocol === 'jay-app:' && host === 'window')) return true
   return devServerUrl !== undefined && ['http:', 'ws:'].includes(protocol) && host === new URL(devServerUrl).host
 }
 
@@ -31,7 +32,21 @@ function openExternally(url: string): void {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
 }
 
-export function createMainWindow({ background, mayUse }: { background: string; mayUse: MediaRule }): BrowserWindow {
+/** Whether a message or a request for the camera comes from JAY's own page. */
+export function isOwnPage(url: string): boolean {
+  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  if (devServerUrl && !app.isPackaged) return url.startsWith(devServerUrl)
+  return url.split(/[?#]/)[0] === PAGE
+}
+
+interface Options {
+  background: string
+  mayUse: MediaRule
+  /** Something tried to take the window elsewhere. */
+  onBlocked: (address: string) => void
+}
+
+export function createMainWindow({ background, mayUse, onBlocked }: Options): BrowserWindow {
   const isMac = process.platform === 'darwin'
   const window = new BrowserWindow({
     width: 1440,
@@ -48,6 +63,9 @@ export function createMainWindow({ background, mayUse }: { background: string; m
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webSecurity: true,
+      webviewTag: false,
+      devTools: !app.isPackaged,
       spellcheck: false,
       // "Hey JAY" gets a spoken answer, also when nobody clicked anything yet.
       autoplayPolicy: 'no-user-gesture-required'
@@ -55,7 +73,9 @@ export function createMainWindow({ background, mayUse }: { background: string; m
   })
 
   const { webContents } = window
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  // Only while developing. A packaged JAY never loads its window from an address in the environment.
+  const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
+  if (!webContents.session.protocol.isProtocolHandled('jay-app')) servePage(webContents.session, join(import.meta.dirname, '../renderer'))
   webContents.session.webRequest.onBeforeRequest(({ url }, callback) =>
     callback({ cancel: !mayLoad(url, devServerUrl) })
   )
@@ -70,10 +90,14 @@ export function createMainWindow({ background, mayUse }: { background: string; m
   webContents.on('will-navigate', (event) => {
     if (event.url === webContents.getURL()) return // dev-server full reload
     event.preventDefault()
+    onBlocked(event.url)
     openExternally(event.url)
   })
+  webContents.on('will-redirect', (event) => event.preventDefault())
+  webContents.on('will-attach-webview', (event) => event.preventDefault())
   webContents.session.setPermissionRequestHandler((_, permission, callback, details) => {
-    if (permission === 'media' && 'mediaTypes' in details) {
+    if (!isOwnPage(details.requestingUrl)) callback(false)
+    else if (permission === 'media' && 'mediaTypes' in details) {
       askForMedia(details.mediaTypes ?? [], mayUse).then(callback, () => callback(false))
     } else {
       callback(ALLOWED_PERMISSIONS.has(permission))
@@ -86,7 +110,7 @@ export function createMainWindow({ background, mayUse }: { background: string; m
   window.once('ready-to-show', () => window.show())
 
   if (devServerUrl) void window.loadURL(devServerUrl)
-  else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+  else void window.loadURL(PAGE)
 
   return window
 }

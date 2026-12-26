@@ -19,6 +19,7 @@ import { MemorySettings } from './MemorySettings'
 import { PersonalitySettings } from './PersonalitySettings'
 import { PlanSettings } from './PlanSettings'
 import { PrivacySettings } from './PrivacySettings'
+import { SecuritySettings } from './SecuritySettings'
 import { ShortcutSettings } from './ShortcutSettings'
 import { ToolSettings } from './ToolSettings'
 import { VoiceSettings } from './VoiceSettings'
@@ -28,7 +29,7 @@ const TABS: { group: string; tabs: { id: SettingsTab; label: string }[] }[] = [
   { group: 'Devices', tabs: [{ id: 'voice', label: 'Voice' }, { id: 'camera', label: 'Camera' }, { id: 'hands', label: 'Gestures' }, { id: 'machines', label: 'Machines' }, { id: 'tools', label: 'Engineering' }] },
   { group: 'Interface', tabs: [{ id: 'look', label: 'Appearance' }, { id: 'quality', label: '3D quality' }, { id: 'shortcuts', label: 'Shortcuts' }] },
   { group: 'Data', tabs: [{ id: 'memory', label: 'Memory' }, { id: 'copy', label: 'Cloud copy' }, { id: 'privacy', label: 'Privacy' }] },
-  { group: 'JAY', tabs: [{ id: 'plans', label: 'Account and plans' }] }
+  { group: 'JAY', tabs: [{ id: 'security', label: 'Your account' }, { id: 'plans', label: 'Online account and plans' }] }
 ]
 const ALL = TABS.flatMap(({ tabs }) => tabs)
 
@@ -116,6 +117,8 @@ function Content({ tab }: { tab: SettingsTab }): React.JSX.Element {
       return <PrivacySettings />
     case 'plans':
       return <PlanSettings />
+    case 'security':
+      return <SecuritySettings />
     case 'shortcuts':
       return <ShortcutSettings />
   }
@@ -139,7 +142,7 @@ export function SettingsView(): React.JSX.Element {
     >
       <div className="@container h-full">
         <div className="flex h-full flex-col gap-5 @xl:flex-row @xl:gap-8">
-          <nav aria-label="Settings" className="hidden w-44 shrink-0 space-y-4 overflow-y-auto border-r border-line pr-4 @xl:block">
+          <nav aria-label="Settings" className="hidden w-48 shrink-0 space-y-4 overflow-y-auto border-r border-line pr-4 @xl:block">
             {TABS.map(({ group, tabs }) => (
               <div key={group}>
                 <h3 className="mb-1 px-2.5 text-sm text-mute">{group}</h3>

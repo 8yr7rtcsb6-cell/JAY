@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -7,14 +8,16 @@ import {
   type LibraryOverview, type Picture, type Recovery, type SearchHit, type SessionMark, type Version
 } from '@shared/library'
 import type { CollectionName, Library, MemoryEntry } from '@shared/types'
+import type { Safe } from '../security/safe'
+import { SealError, type Seal } from '../security/seal'
 import { COLLECTION_NAMES, PARSERS } from '../services/collections'
 import { createBackups, type Backups } from './backups'
-import { DamagedError, LibraryError, openDatabase, telling, together } from './database'
+import { DamagedError, LibraryError, openDatabase, PLACES, SEALED_MARKS, telling, together } from './database'
 import { importOldFiles } from './oldFiles'
 import { chooseMemories, recollect, type Recollection, type Work } from './recall'
 import { factsOf, pictureUrl, printOf } from './records'
-import { createMerge, type Merge } from '../sync/merge'
-import { relatedTo, searchLibrary } from './search'
+import { createMerge, type Here, type Merge } from '../sync/merge'
+import { INDEX, relatedTo, searchLibrary } from './search'
 import { isWorthKeeping, surplus } from './versions'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -52,8 +55,8 @@ export interface LibraryStore {
   backUp: (kind: Backup['kind']) => Promise<void>
   /** Writes a sound copy of the database to a new file. */
   copyTo: (file: string) => Promise<void>
-  /** Makes this file the library. What is there now is backed up first. */
-  replaceWith: (file: string) => Promise<void>
+  /** Makes this file the library. What is there now is backed up first. `own` is the key of the account it came from. */
+  replaceWith: (file: string, own?: Seal) => Promise<void>
   backups: Backups
   /** For the copy in the cloud. */
   merge: Merge
@@ -66,6 +69,7 @@ export interface LibraryStore {
   close: () => void
 }
 
+/** A row as it is in the file, where title, content and picture are sealed. */
 interface Row {
   n: number
   kind: CollectionName
@@ -95,12 +99,13 @@ const readItem = (kind: CollectionName, data: string): Library[CollectionName][n
   }
 }
 
-/** Keeps everything the user makes and tells JAY, in `jay.db`. */
-export async function createLibraryStore(folder: string, now: () => number = Date.now): Promise<LibraryStore> {
+/** Keeps everything the user makes and tells JAY, in `jay.db`. Whoever has the file but not the account's key sees dates and sizes. */
+export async function createLibraryStore(folder: string, safe: Safe, now: () => number = Date.now): Promise<LibraryStore> {
+  const { seal } = safe
   const file = join(folder, 'jay.db')
   await mkdir(folder, { recursive: true, mode: 0o700 })
   await chmod(folder, 0o700)
-  const backups = await createBackups(folder, now)
+  const backups = await createBackups(folder, safe, now)
   let recovery: Recovery | null = null
   let epoch = now()
   let db: DatabaseSync
@@ -108,22 +113,48 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
   const one = <T>(sql: string, ...values: SQLInputValue[]): T | undefined => db.prepare(sql).get(...values) as T | undefined
   const many = <T>(sql: string, ...values: SQLInputValue[]): T[] => db.prepare(sql).all(...values) as unknown as T[]
   const run = (sql: string, ...values: SQLInputValue[]): void => void db.prepare(sql).run(...values)
-  const mark = (name: string): string | null => one<{ value: string }>('SELECT value FROM marks WHERE name = ?', name)?.value ?? null
-  const setMark = (name: string, value: string): void => run('INSERT INTO marks VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', name, value)
+  /** Null when it was changed by something other than JAY. */
+  const opened = <T>(open: () => T): T | null => {
+    try {
+      return open()
+    } catch (error) {
+      if (!(error instanceof SealError)) throw error
+      console.warn('[jay] Something in the library couldn’t be opened')
+      return null
+    }
+  }
+  const mark = (name: string): string | null => {
+    const value = one<{ value: string }>('SELECT value FROM marks WHERE name = ?', name)?.value ?? null
+    return value !== null && SEALED_MARKS.includes(name) ? opened(() => seal.openText(value, PLACES.mark(name))) : value
+  }
+  const setMark = (name: string, value: string): void =>
+    run('INSERT INTO marks VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', name, SEALED_MARKS.includes(name) ? seal.closeText(value, PLACES.mark(name)) : value)
+  const titleOf = ({ kind, id, title }: Pick<Row, 'kind' | 'id' | 'title'>): string => opened(() => seal.openText(title, PLACES.title(kind, id))) ?? 'Can’t be read'
+  const dataOf = ({ kind, id, data }: Pick<Row, 'kind' | 'id' | 'data'>): string | null => opened(() => seal.openText(data, PLACES.data(kind, id)))
+  const pictureOf = ({ kind, id, picture }: Pick<Row, 'kind' | 'id' | 'picture'>): string | null => {
+    const bytes = picture && opened(() => seal.open(picture, PLACES.picture(kind, id)))
+    return bytes && pictureUrl(bytes)
+  }
+  /** Keyed, so nobody can test a guess against it. */
+  const markOf = (item: object): string => seal.print(printOf(item))
   const rowOf = ({ kind, id }: ItemRef): Row => {
     const row = one<Row>('SELECT * FROM items WHERE kind = ? AND id = ?', kind, id)
     if (!row) throw new LibraryError('This isn’t in JAY’s memory any more.')
     return row
+  }
+  const readRow = (row: Pick<Row, 'kind' | 'id' | 'data'>): Library[CollectionName][number] | null => {
+    const data = dataOf(row)
+    return data === null ? null : readItem(row.kind, data)
   }
   const countIn = (kind: HistoryKind, data: string): number => {
     const item = readItem(kind, data)
     return item ? factsOf(kind, item as Library[HistoryKind][number]).count : 0
   }
 
-  const addVersion = (row: Row, label: string | null, count: number, print: string): void => {
+  const addVersion = (row: Row, data: string, label: string | null, count: number, print: string): void => {
     run(
       'INSERT INTO versions (item, at, kept, label, count, print, data, refs, picture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      row.n, row.at, now(), label, count, print, gzipSync(row.data), row.refs,
+      row.n, row.at, now(), label === null ? null : seal.closeText(label, PLACES.label(row.kind, row.id)), count, print, seal.close(gzipSync(data), PLACES.version(row.kind, row.id)), row.refs,
       // An older picture would show something this version doesn't have.
       row.pictured === row.at ? row.picture : null
     )
@@ -142,17 +173,17 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     const data = JSON.stringify(item)
     const { title, body, at, refs, count } = factsOf(kind, item)
     const before = one<Row>('SELECT * FROM items WHERE kind = ? AND id = ?', kind, item.id)
-    if (before && before.data === data && before.deleted === null) return
-    if (before && hasHistory(kind)) {
-      const old = JSON.parse(before.data) as object
-      const print = printOf(old)
-      const oldCount = countIn(kind, before.data)
-      if (print !== printOf(item) && isWorthKeeping({ count: oldCount, print }, count, lastVersion(before.n), now())) addVersion(before, null, oldCount, print)
+    const old = before ? dataOf(before) : null
+    if (before && old === data && before.deleted === null) return
+    if (before && old !== null && hasHistory(kind)) {
+      const print = markOf(JSON.parse(old) as object)
+      const oldCount = countIn(kind, old)
+      if (print !== markOf(item) && isWorthKeeping({ count: oldCount, print }, count, lastVersion(before.n), now())) addVersion(before, old, null, oldCount, print)
     }
     run(
       `INSERT INTO items (kind, id, title, at, data, refs) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET title = excluded.title, at = excluded.at, data = excluded.data, refs = excluded.refs, deleted = NULL`,
-      kind, item.id, title, at, data, refs
+      kind, item.id, seal.closeText(title, PLACES.title(kind, item.id)), at, seal.closeText(data, PLACES.data(kind, item.id)), refs
     )
     find(rowOf({ kind, id: item.id }).n, title, body)
   }
@@ -180,10 +211,12 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
 
   const library = (): Library => {
     const list = <Name extends CollectionName>(kind: Name): Library[Name] =>
-      many<{ data: string }>('SELECT data FROM items WHERE kind = ? AND deleted IS NULL ORDER BY at DESC, n DESC', kind).flatMap(({ data }) => readItem(kind, data) ?? []) as Library[Name]
+      many<Pick<Row, 'kind' | 'id' | 'data'>>('SELECT kind, id, data FROM items WHERE kind = ? AND deleted IS NULL ORDER BY at DESC, n DESC', kind).flatMap((row) => readRow(row) ?? []) as Library[Name]
     return { conversations: list('conversations'), memories: list('memories'), projects: list('projects'), councils: list('councils'), designs: list('designs') }
   }
-  const folders = (): Folder[] => many<Folder>('SELECT id, name FROM folders ORDER BY place').map(({ id, name }) => ({ id, name }))
+  const folders = (): Folder[] => many<Folder>('SELECT id, name FROM folders ORDER BY place').map(({ id, name }) => ({ id, name: opened(() => seal.openText(name, PLACES.folder(id))) ?? 'Can’t be read' }))
+  const writeFolder = ({ id, name }: Folder, place: number): void =>
+    run('INSERT INTO folders VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, place = excluded.place', id, seal.closeText(name, PLACES.folder(id)), place)
   const filing = (): Record<string, string> =>
     Object.fromEntries(many<{ id: string; folder: string }>('SELECT id, folder FROM items WHERE folder IS NOT NULL').map(({ id, folder: place }) => [id, place]))
 
@@ -195,7 +228,8 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
       source = new DatabaseSync(damaged, { readOnly: true })
       for (const row of source.prepare('SELECT kind, id, data, deleted FROM items').iterate() as Iterable<Record<string, unknown>>) {
         const kind = COLLECTION_NAMES.find((name) => name === row['kind'])
-        const item = kind && row['deleted'] === null && typeof row['data'] === 'string' ? readItem(kind, row['data']) : null
+        const [id, data] = [row['id'], row['data']]
+        const item = kind && row['deleted'] === null && typeof id === 'string' && typeof data === 'string' ? readRow({ kind, id, data }) : null
         if (!kind || !item) continue
         const known = one<{ at: number }>('SELECT at FROM items WHERE kind = ? AND id = ?', kind, item.id)
         if (known && known.at >= factsOf(kind, item as never).at) continue
@@ -210,22 +244,35 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     return rescued
   }
 
+  const openLibrary = (): void => {
+    db = openDatabase(file, seal)
+    db.exec(INDEX)
+    together(db, () => {
+      for (const row of many<Row>('SELECT * FROM items WHERE deleted IS NULL')) {
+        const item = readRow(row)
+        if (!item) continue
+        const { title, body } = factsOf(row.kind, item as never)
+        find(row.n, title, body)
+      }
+    })
+  }
+
   const start = async (): Promise<void> => {
     try {
-      db = openDatabase(file)
+      openLibrary()
     } catch (error) {
       if (!(error instanceof DamagedError)) throw error
       console.warn('[jay] The library is damaged. It is set aside, and the newest sound backup takes its place.')
       const aside = await backups.setAside(file)
       const from = await backups.newestSound()
       if (from) await backups.copyOut(from.name, file)
-      db = openDatabase(file)
+      openLibrary()
       recovery = { type: 'damage', backup: from?.at ?? null, rescued: rescue(aside) }
     }
   }
 
   await start()
-  const old = await importOldFiles(folder)
+  const old = await importOldFiles(folder, safe)
   if (old) {
     together(db!, () => {
       for (const kind of COLLECTION_NAMES) for (const item of old.library[kind]) put(kind, item as never)
@@ -243,7 +290,7 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     epoch = Math.max(now(), epoch + 1)
     for (const end of ['', '-wal', '-shm']) await rm(`${file}${end}`, { force: true })
     if (from) await rename(from, file)
-    db = openDatabase(file)
+    openLibrary()
     // What the backup knew about the cloud is out of date.
     unsync()
     // A backup was made while JAY was running. That isn't a crash.
@@ -254,7 +301,7 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
   const versions = (item: ItemRef): Version[] =>
     many<{ n: number; at: number; label: string | null; count: number; picture: Uint8Array | null }>(
       'SELECT n, at, label, count, picture FROM versions WHERE item = ? ORDER BY n DESC', rowOf(item).n
-    ).map(({ n, at, label, count, picture }) => ({ number: n, at, label, count, picture: picture ? pictureUrl(picture) : null }))
+    ).map(({ n, at, label, count, picture }) => ({ number: n, at, label: label && opened(() => seal.openText(label, PLACES.label(item.kind, item.id))), count, picture: pictureOf({ ...item, picture }) }))
 
   const toBin = (kind: CollectionName, id: string): void => {
     const row = one<Row>('SELECT * FROM items WHERE kind = ? AND id = ? AND deleted IS NULL', kind, id)
@@ -263,8 +310,25 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     run('DELETE FROM search WHERE rowid = ?', row.n)
   }
 
+  const hereOf = ({ kind, id, data, folder }: Row): Here | null => {
+    const text = dataOf({ kind, id, data })
+    return text === null ? null : { kind, id, data: text, folder: folders().find((entry) => entry.id === folder)?.name ?? null }
+  }
+
   return {
     merge: createMerge({
+      here: (kind, id) => {
+        const row = one<Row>('SELECT * FROM items WHERE kind = ? AND id = ? AND deleted IS NULL', kind, id)
+        return row ? hereOf(row) : null
+      },
+      allHere: () => many<Row>('SELECT * FROM items WHERE deleted IS NULL ORDER BY n').flatMap((row) => hereOf(row) ?? []),
+      folderCalled: (name) => {
+        const known = folders()
+        const id = known.find((entry) => entry.name === name)?.id ?? randomUUID()
+        if (!known.some((entry) => entry.id === id)) writeFolder({ id, name }, known.length)
+        return id
+      },
+      print: (data, place) => seal.print(createHash('sha256').update(`${place ?? ''}\n${data}`).digest('hex')),
       one, many, run, mark, setMark, toBin, purge,
       together: (work) => together(db, work),
       parse: parseItem,
@@ -274,9 +338,10 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     unsync,
     load() {
       const pictures = Object.fromEntries(
-        many<{ id: string; picture: Uint8Array; pictured: number }>('SELECT id, picture, pictured FROM items WHERE picture IS NOT NULL AND deleted IS NULL').map(
-          ({ id, picture, pictured }): [string, Picture] => [id, { url: pictureUrl(picture), at: pictured }]
-        )
+        many<Pick<Row, 'kind' | 'id' | 'picture'> & { pictured: number }>('SELECT kind, id, picture, pictured FROM items WHERE picture IS NOT NULL AND deleted IS NULL').flatMap((row): [string, Picture][] => {
+          const url = pictureOf(row)
+          return url ? [[row.id, { url, at: row.pictured }]] : []
+        })
       )
       const saved = mark('session')
       const reply: LibraryLoad = {
@@ -313,11 +378,11 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
       const work = [...new Map(wanted.map((ref) => [`${ref.kind} ${ref.id}`, ref])).values()].flatMap(({ kind, id }): Work[] => {
         if (!hasHistory(kind)) return []
         const row = rowOf({ kind, id })
-        const item = readItem(kind, row.data)
+        const item = readRow(row)
         if (!item) return []
         const place = folders().find((entry) => entry.id === row.folder)?.name ?? null
         const count = factsOf(kind, item as never).count
-        return count === 0 ? [] : [{ kind, id, title: row.title, at: row.at, folder: place, about: 'about' in item ? (item.about ?? '') : '', count }]
+        return count === 0 ? [] : [{ kind, id, title: titleOf(row), at: row.at, folder: place, about: 'about' in item ? (item.about ?? '') : '', count }]
       })
       const talks = related.filter(({ kind }) => !hasHistory(kind)).slice(0, 3)
       return recollect(question, { related: [...talks, ...related.filter(({ kind }) => hasHistory(kind))], work, now: new Date(now()) })
@@ -330,30 +395,34 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
       together(db, () => {
         for (const { id } of folders()) if (!next.some((entry) => entry.id === id)) run('DELETE FROM folders WHERE id = ?', id)
         for (const [place, { id, name }] of next.entries()) {
-          run('INSERT INTO folders VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, place = excluded.place', id, name, place)
+          writeFolder({ id, name }, place)
         }
       })
     },
     file: (items, place) => together(db, () => items.forEach(({ kind, id }) => run('UPDATE items SET folder = ? WHERE kind = ? AND id = ?', place, kind, id))),
     setPicture: ({ kind, id }, picture, at) => {
-      run('UPDATE items SET picture = ?, pictured = ? WHERE kind = ? AND id = ?', picture, at, kind, id)
+      const sealed = seal.close(picture, PLACES.picture(kind, id))
+      run('UPDATE items SET picture = ?, pictured = ? WHERE kind = ? AND id = ?', sealed, at, kind, id)
       // A version may have been kept before its picture was ready.
-      run('UPDATE versions SET picture = ? WHERE at = ? AND picture IS NULL AND item = (SELECT n FROM items WHERE kind = ? AND id = ?)', picture, at, kind, id)
+      run('UPDATE versions SET picture = ? WHERE at = ? AND picture IS NULL AND item = (SELECT n FROM items WHERE kind = ? AND id = ?)', sealed, at, kind, id)
     },
 
     versions,
     version(number) {
-      const row = one<{ kind: HistoryKind; data: Uint8Array }>('SELECT items.kind, versions.data FROM versions JOIN items ON items.n = versions.item WHERE versions.n = ?', number)
-      const item = row ? readItem(row.kind, gunzipSync(row.data).toString('utf8')) : null
+      const row = one<{ kind: HistoryKind; id: string; data: Uint8Array }>('SELECT items.kind, items.id, versions.data FROM versions JOIN items ON items.n = versions.item WHERE versions.n = ?', number)
+      const data = row && opened(() => seal.open(row.data, PLACES.version(row.kind, row.id)))
+      const item = row && data ? readItem(row.kind, gunzipSync(data).toString('utf8')) : null
       if (!item) throw new LibraryError('This version isn’t there any more.')
       return item as Library[HistoryKind][number]
     },
     keepVersion(item, label) {
       const row = rowOf(item)
       if (!hasHistory(row.kind)) throw new LibraryError('This has no versions.')
-      const print = printOf(JSON.parse(row.data) as object)
-      const count = countIn(row.kind, row.data)
-      if (label !== null || lastVersion(row.n)?.print !== print) together(db, () => addVersion(row, label, count, print))
+      const data = dataOf(row)
+      if (data === null) throw new LibraryError('This can’t be read any more.')
+      const print = markOf(JSON.parse(data) as object)
+      const count = countIn(row.kind, data)
+      if (label !== null || lastVersion(row.n)?.print !== print) together(db, () => addVersion(row, data, label, count, print))
       return versions(item)
     },
     removeVersion(number) {
@@ -363,11 +432,11 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
 
     restore(ref) {
       const row = rowOf(ref)
-      const item = readItem(row.kind, row.data)
+      const item = readRow(row)
       if (!item) throw new LibraryError('This can’t be read any more.')
       together(db, () => {
         run('UPDATE items SET deleted = NULL WHERE n = ?', row.n)
-        find(row.n, row.title, factsOf(row.kind, item as never).body)
+        find(row.n, titleOf(row), factsOf(row.kind, item as never).body)
       })
       return item
     },
@@ -392,7 +461,7 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
       const count = (sql: string, ...values: SQLInputValue[]): number => one<{ total: number }>(`SELECT count(*) AS total FROM ${sql}`, ...values)?.total ?? 0
       const live = (kind: CollectionName): number => count('items WHERE kind = ? AND deleted IS NULL', kind)
       const bin = many<Row>('SELECT * FROM items WHERE deleted IS NOT NULL ORDER BY deleted DESC').map(
-        ({ kind, id, title, deleted }): BinEntry => ({ kind, id, title, deletedAt: deleted ?? 0 })
+        ({ kind, id, title, deleted }): BinEntry => ({ kind, id, title: titleOf({ kind, id, title }), deletedAt: deleted ?? 0 })
       )
       const { bytes } = one<{ bytes: number }>('SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()') ?? { bytes: 0 }
       return {
@@ -405,17 +474,17 @@ export async function createLibraryStore(folder: string, now: () => number = Dat
     },
     needs: isNeeded,
     one(ref) {
-      const item = readItem(ref.kind, rowOf(ref).data)
+      const item = readRow(rowOf(ref))
       if (!item) throw new LibraryError('This can’t be read any more.')
       return item
     },
     all: () => ({ ...library(), folders: folders(), filing: filing() }),
     backUp: (kind) => backups.make(db, kind),
     copyTo: (target) => backups.copy(db, target),
-    async replaceWith(source) {
+    async replaceWith(source, own) {
       // Checked in full before anything here is touched.
       const draft = join(folder, 'incoming.db')
-      await backups.bring(source, draft)
+      await backups.bring(source, draft, own)
       await backups.make(db, 'before')
       await swap(draft)
     },

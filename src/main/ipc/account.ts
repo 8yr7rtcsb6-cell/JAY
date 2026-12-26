@@ -32,6 +32,15 @@ export function registerAccount(handle: Handle, account: Account): void {
       return state
     })
   )
+  handle(IPC.accountForgot, (window, input) =>
+    reply(async () => {
+      const state = await account.forgot(parseCredentials({ email: input, password: '' }).email)
+      if (!window.isDestroyed()) window.focus()
+      return state
+    })
+  )
+  handle(IPC.accountPassword, (_, input) => reply(async () => account.setPassword(parseCredentials({ email: 'a@b', password: input, create: true }).password)))
+  handle(IPC.accountSignOutAll, () => reply(account.signOutEverywhere))
   handle(IPC.accountCancel, () => account.cancel())
   handle(IPC.accountSignOut, () => reply(account.signOut))
   handle(IPC.accountChoose, (_, input) => reply(async () => account.choose(parsePlanChoice(input))))

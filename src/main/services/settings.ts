@@ -4,7 +4,7 @@ import type { Settings } from '@shared/types'
 import { SYSTEM_VOICE } from '@shared/voice'
 import { parseSettingsPatch } from '../ipc/validate'
 import { isRecord } from './guards'
-import { createJsonFile } from './jsonFile'
+import type { JsonFile } from './jsonFile'
 
 export interface SettingsStore {
   get: () => Settings
@@ -28,8 +28,7 @@ function upgradeModel(saved: Partial<Settings>): Partial<Settings> {
   return { ...saved, mode: 'smart', smart: { ...DEFAULT_SETTINGS.smart, pinned: saved.model }, model: '' }
 }
 
-export async function createSettingsStore(path: string): Promise<SettingsStore> {
-  const file = createJsonFile(path)
+export async function createSettingsStore(file: JsonFile): Promise<SettingsStore> {
   let current: Settings = { ...DEFAULT_SETTINGS, ...read(await file.read()) }
   const listeners: ((now: Settings, before: Settings) => void)[] = []
   return {

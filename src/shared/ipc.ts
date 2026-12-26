@@ -1,7 +1,7 @@
 import type { AccountState, LoginId } from './account'
 import type { CloudCopyResult, CloudCopyState, Credentials } from './cloudCopy'
 import type { Activity, ComputerChange, ComputerEvent, ComputerReply, ComputerState, DocumentInfo, FileAction, InstalledApp, ScreenPicture, ScreenSource, Task } from './computer'
-import type { ExportWhat, Folder, HistoryKind, ItemRef, LibraryChange, LibraryLoad, LibraryOverview, LibraryReply, SearchHit, SessionMark, Version } from './library'
+import type { BackupOpened, ExportWhat, Folder, HistoryKind, ItemRef, LibraryChange, LibraryLoad, LibraryOverview, LibraryReply, SearchHit, SessionMark, Version } from './library'
 import type {
   AssistantEvent,
   AssistantRequest,
@@ -32,6 +32,7 @@ import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engi
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
 import type { Access, PlanChoice } from './plans'
 import type { CloudProviderId } from './providers'
+import type { AuthState, NamedEvent, Policy, Role, SecurityOverview } from './security'
 import type {
   ListenMode,
   Sound,
@@ -99,7 +100,7 @@ export const IPC = {
   assetsChange: 'assets:change',
   assetsFolders: 'assets:folders',
   assetsRemove: 'assets:remove',
-  assetsReveal: 'assets:reveal',
+  assetsSave: 'assets:save',
   toolsStatus: 'tools:status',
   toolsChoose: 'tools:choose',
   toolsForget: 'tools:forget',
@@ -159,6 +160,27 @@ export const IPC = {
   accountSignIn: 'account:sign-in',
   accountSignInWith: 'account:sign-in-with',
   accountCancel: 'account:cancel',
+  accountForgot: 'account:forgot',
+  accountPassword: 'account:password',
+  accountSignOutAll: 'account:sign-out-all',
+  authState: 'auth:state',
+  authRegister: 'auth:register',
+  authSignIn: 'auth:sign-in',
+  authRecover: 'auth:recover',
+  authSignOut: 'auth:sign-out',
+  authEnding: 'auth:ending',
+  authFlushed: 'auth:flushed',
+  authPassword: 'auth:password',
+  authCode: 'auth:code',
+  authProve: 'auth:prove',
+  authActivity: 'auth:activity',
+  authDelete: 'auth:delete',
+  securityOverview: 'security:overview',
+  securityRole: 'security:role',
+  securityRemove: 'security:remove',
+  securityAllow: 'security:allow',
+  securityPolicy: 'security:policy',
+  securitySee: 'security:see',
   accountSignOut: 'account:sign-out',
   accountChoose: 'account:choose',
   copySignOut: 'copy:sign-out',
@@ -246,7 +268,8 @@ export interface JayApi {
     removeBackup(name: string): Promise<LibraryReply<null>>
     /** A full backup, with all 3D models, to a place the user picks. */
     saveBackup(): Promise<LibraryReply<boolean>>
-    openBackup(): Promise<LibraryReply<boolean>>
+    /** Called again with the password or recovery code when the answer was `locked`. */
+    openBackup(secret?: string): Promise<LibraryReply<BackupOpened>>
     /** Opens the folder with the library. */
     reveal(): Promise<void>
   }
@@ -261,7 +284,8 @@ export interface JayApi {
     setFolders(folders: string[]): Promise<AssetLibrary>
     remove(id: string): Promise<AssetLibrary>
     /** Shows the original file in the system's file manager. */
-    reveal(id: string): Promise<void>
+    /** Asks where, then writes the original files there exactly as they came. False when the user said no. */
+    saveOriginal(id: string): Promise<AssetReply<boolean>>
   }
   /** FreeCAD and Blender, when the user has them. Each job runs in a program of its own. */
   tools: {
@@ -354,7 +378,38 @@ export interface JayApi {
     /** Whether another program already has the shortcut that brings JAY to the front. */
     summonTaken(): Promise<boolean>
   }
-  /** The user's JAY account. The window sends a password but never gets a sign-in back. */
+  /** The account on this computer. Until somebody is signed in, nothing else in this list answers. */
+  auth: {
+    state(): Promise<AuthState>
+    register(entrance: { email: string; password: string }): Promise<WorkReply<{ state: AuthState; code: string }>>
+    signIn(entrance: { email: string; password: string }): Promise<WorkReply<AuthState>>
+    recover(recovery: { email: string; code: string; password: string }): Promise<WorkReply<{ state: AuthState; code: string }>>
+    /** Save first. The window starts over afterwards. */
+    signOut(): Promise<void>
+    /** JAY is about to sign out by itself. Save, then call `flushed`. */
+    onEnding(listener: () => void): () => void
+    flushed(): Promise<void>
+    changePassword(change: { password: string; next: string }): Promise<WorkReply<AuthState>>
+    renewCode(password: string): Promise<WorkReply<{ state: AuthState; code: string }>>
+    /** For an administrator, after the computer's key was lost. */
+    prove(code: string): Promise<WorkReply<AuthState>>
+    activity(): Promise<WorkReply<NamedEvent[]>>
+    /** Asks in a system dialog. False when the user said no. */
+    deleteAccount(password: string): Promise<WorkReply<boolean>>
+  }
+  /** For administrators. The main process checks the role every time. */
+  security: {
+    overview(): Promise<WorkReply<SecurityOverview>>
+    setRole(change: { id: string; role: Role; password: string }): Promise<WorkReply<SecurityOverview>>
+    /** Asks in a system dialog too. */
+    removeAccount(removal: { id: string; password: string }): Promise<WorkReply<SecurityOverview>>
+    /** Ends a pause after too many wrong passwords. */
+    allowAgain(id: string): Promise<WorkReply<SecurityOverview>>
+    setPolicy(change: { policy: Policy; password: string }): Promise<WorkReply<SecurityOverview>>
+    /** Marks the alerts as read. */
+    see(): Promise<WorkReply<SecurityOverview>>
+  }
+  /** The user's online account at Supabase. The window sends a password but never gets a sign-in back. */
   account: {
     state(): Promise<WorkReply<AccountState>>
     /** The services that are switched on. Asks Supabase. */
@@ -362,6 +417,10 @@ export interface JayApi {
     signIn(credentials: Credentials): Promise<WorkReply<AccountState>>
     /** Opens the user's browser and waits for up to five minutes. */
     signInWith(login: LoginId): Promise<WorkReply<AccountState>>
+    /** Sends an email and waits for up to 15 minutes until its link was opened on this computer. */
+    forgot(email: string): Promise<WorkReply<AccountState>>
+    setPassword(password: string): Promise<WorkReply<AccountState>>
+    signOutEverywhere(): Promise<WorkReply<AccountState>>
     cancel(): Promise<void>
     signOut(): Promise<WorkReply<AccountState>>
     /** Picks a plan. Nothing is ever charged for it. */

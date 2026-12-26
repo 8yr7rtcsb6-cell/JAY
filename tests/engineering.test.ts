@@ -10,6 +10,7 @@ import { createStepStore } from '../src/main/engineering/steps'
 import { createToolbox, type Toolbox } from '../src/main/engineering/toolbox'
 import { createWorkshop, type Workshop } from '../src/main/engineering/workshop'
 import { createJsonFile } from '../src/main/services/jsonFile'
+import { testSafe } from './safe'
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const scripts = join(import.meta.dirname, '..', 'resources', 'engineering')
@@ -120,7 +121,7 @@ describe.skipIf(process.platform === 'win32')('isolated workers', () => {
         started.push(String(work.data['task']))
         work.signal?.addEventListener('abort', () => reject(new WorkError('Stopped.', { cancelled: true })))
       })
-    const workshop = createWorkshop({ run, toolbox, steps: createStepStore(folder) })
+    const workshop = createWorkshop({ run, toolbox, steps: createStepStore(folder, testSafe(folder)) })
     const request = { design: design([box(1, 1, 1)]), cut: null }
     const first = workshop.build(request)
     const caught = expect(first).rejects.toMatchObject({ where: { cancelled: true } })
@@ -142,7 +143,7 @@ const has = Object.fromEntries((await real.status()).map(({ id, state }) => [id,
 describe('real programs', () => {
   let workshop: Workshop
   beforeAll(() => {
-    workshop = createWorkshop({ run, toolbox: real, steps: createStepStore(join(folder, 'steps')) })
+    workshop = createWorkshop({ run, toolbox: real, steps: createStepStore(join(folder, 'steps'), testSafe(folder)) })
   })
   const hole: Feature = { id: uuid(11), do: 'hole', side: 'top', diameter: 6, points: [[0, 0]] }
 

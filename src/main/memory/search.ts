@@ -13,6 +13,12 @@ interface Row {
   at: number
   text: string
 }
+/**
+ * The index holds everything in readable words, so it is only ever in memory. It is filled each time
+ * the library opens.
+ */
+export const INDEX = "ATTACH DATABASE ':memory:' AS live; CREATE VIRTUAL TABLE live.search USING fts5 (title, body, tokenize = 'unicode61 remove_diacritics 2');"
+
 const FROM = 'FROM search JOIN items ON items.n = search.rowid WHERE search MATCH ? AND items.deleted IS NULL'
 
 /** Finds everything that has all the words. The last one may be unfinished. */
@@ -20,7 +26,7 @@ export function searchLibrary(db: DatabaseSync, query: string, limit = 60): Sear
   const wanted = words(query).slice(0, 12)
   if (wanted.length === 0) return []
   const rows = db
-    .prepare(`SELECT items.kind, items.id, items.title, items.at, snippet(search, 1, '', '', '…', 24) AS text ${FROM} ORDER BY bm25(search, 4, 1) LIMIT ?`)
+    .prepare(`SELECT items.kind, items.id, search.title, items.at, snippet(search, 1, '', '', '…', 24) AS text ${FROM} ORDER BY bm25(search, 4, 1) LIMIT ?`)
     .all(wanted.map(quoted).join(' '), limit) as unknown as Row[]
   return rows.map((row) => ({ ...row, text: row.text.replace(/\s+/g, ' ').trim() }))
 }
@@ -46,7 +52,7 @@ export function relatedTo(db: DatabaseSync, question: string, kinds: CollectionN
   }
   const enough = PAST.test(question) ? 1 : 2
   const rows = db
-    .prepare(`SELECT search.rowid AS n, items.kind, items.id, items.title, items.at, snippet(search, 1, '', '', '…', 48) AS text ${FROM} ORDER BY bm25(search, 4, 1) LIMIT 40`)
+    .prepare(`SELECT search.rowid AS n, items.kind, items.id, search.title, items.at, snippet(search, 1, '', '', '…', 48) AS text ${FROM} ORDER BY bm25(search, 4, 1) LIMIT 40`)
     .all(terms.map(quoted).join(' OR ')) as unknown as (Row & { n: number })[]
   return rows
     .filter(({ n, kind, id }) => (shared.get(n) ?? 0) >= enough && kinds.includes(kind) && !without.some((ref) => ref.kind === kind && ref.id === id))

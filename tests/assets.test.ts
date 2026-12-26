@@ -7,6 +7,7 @@ import { checkAsset } from '../src/main/assets/check'
 import { parseAssetChange, parseAssetId, parseAssetUpload } from '../src/main/assets/parse'
 import { createAssetStore } from '../src/main/assets/store'
 import { file, glb, gltf, mtl, obj, ply, stl } from './models'
+import { testSafe } from './safe'
 
 const check = (format: AssetFormat, content: string | Uint8Array, ...more: AssetFile[]): string[] =>
   checkAsset(format, [file(`model.${format}`, content), ...more])
@@ -105,35 +106,37 @@ describe('the library on disk', () => {
   afterEach(() => rm(folder, { recursive: true, force: true }))
 
   const model = stl([1, 2, 3])
+  const original = (id: string): string => join(folder, id, 'original', 'block.stl')
   const upload = (name = 'Block') => ({ name, format: 'stl' as const, files: [file('block.stl', model)] })
   const details = { stats: { size: [1, 2, 3] as [number, number, number], triangles: 12, parts: 1, textures: 0 }, warnings: [], preview: new Uint8Array([0x89, 0x50]) }
 
-  it('keeps an exact, read-only copy that survives a restart', async () => {
-    const store = await createAssetStore(folder)
+  it('keeps an exact, read-only and unreadable copy that survives a restart', async () => {
+    const store = await createAssetStore(folder, testSafe(folder))
     const { id } = await store.add(upload())
     expect(store.list().assets).toEqual([])
     await store.finish({ id, ...details })
-    expect(new Uint8Array(await readFile(store.locate(id)))).toEqual(model)
-    expect((await stat(store.locate(id))).mode & 0o222).toBe(0)
+    expect((await readFile(original(id))).includes(Buffer.from(model.subarray(84, 120)))).toBe(false)
+    expect((await store.read(id))[0]?.bytes).toEqual(model)
+    expect((await stat(original(id))).mode & 0o222).toBe(0)
 
-    const later = await createAssetStore(folder)
+    const later = await createAssetStore(folder, testSafe(folder))
     expect(later.list()).toEqual(store.list())
     expect((await later.read(id))[0]?.bytes).toEqual(model)
   })
 
   it('notices when an original was changed', async () => {
-    const store = await createAssetStore(folder)
+    const store = await createAssetStore(folder, testSafe(folder))
     const { id } = await store.add(upload())
     await store.finish({ id, ...details })
-    await chmod(store.locate(id), 0o644)
-    await writeFile(store.locate(id), 'something else')
+    await chmod(original(id), 0o644)
+    await writeFile(original(id), 'something else')
     await expect(store.read(id)).rejects.toThrow('changed or damaged')
-    await rm(store.locate(id))
+    await rm(original(id))
     await expect(store.read(id)).rejects.toThrow('gone')
   })
 
   it('stores the same files only once, and nothing that is broken', async () => {
-    const store = await createAssetStore(folder)
+    const store = await createAssetStore(folder, testSafe(folder))
     const { id } = await store.add(upload())
     await store.finish({ id, ...details })
     expect(await store.add(upload('Again'))).toMatchObject({ id, known: true })
@@ -142,7 +145,7 @@ describe('the library on disk', () => {
   })
 
   it('sorts into folders, and clears up half an import', async () => {
-    const store = await createAssetStore(folder)
+    const store = await createAssetStore(folder, testSafe(folder))
     const { id } = await store.add(upload())
     await store.finish({ id, ...details })
     const draft = await store.add({ name: 'Draft', format: 'stl', files: [file('d.stl', stl([9, 9, 9]))] })
@@ -151,7 +154,7 @@ describe('the library on disk', () => {
     await store.setFolders([])
     expect(store.list().assets[0]?.folder).toBe('')
 
-    await createAssetStore(folder)
+    await createAssetStore(folder, testSafe(folder))
     expect(await readdir(folder)).not.toContain(draft.id)
     await store.remove(id)
     expect(await readdir(folder)).toEqual(['index.json'])
@@ -161,7 +164,7 @@ describe('the library on disk', () => {
     const id = '3f0e1c52-6d1b-4a57-9a55-2f4f3f0a8d11'
     await mkdir(join(folder, id))
     await writeFile(join(folder, 'index.json'), JSON.stringify({ assets: [{ id, name: 5 }] }))
-    await createAssetStore(folder)
+    await createAssetStore(folder, testSafe(folder))
     expect(await readdir(folder)).toContain(id)
   })
 })

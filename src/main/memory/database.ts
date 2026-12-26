@@ -1,5 +1,7 @@
 import { chmodSync, existsSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
+import { SealError, type Seal } from '../security/seal'
 
 /** A reason the user should read. */
 export class LibraryError extends Error {
@@ -50,8 +52,25 @@ const STEPS = [
   `,
   `
   CREATE TABLE synced (kind TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL, print TEXT NOT NULL, PRIMARY KEY (kind, id)) STRICT;
-  `
+  `,
+  // From here on every text in the file is sealed, and the search index only lives in memory.
+  'DROP TABLE search;'
 ]
+export const SEALED = 3
+
+/** Read from the file's first bytes, without opening it. Zero when it isn't a database. */
+export async function versionOf(file: string): Promise<number> {
+  const handle = await open(file, 'r')
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(100), 0, 100, 0)
+    return bytesRead === 100 && buffer.toString('latin1', 0, 15) === 'SQLite format 3' ? buffer.readUInt32BE(60) : 0
+  } finally {
+    await handle.close()
+  }
+}
+
+/** What the cloud copy calls something that is deleted on both sides. */
+export const GONE = 'gone'
 
 const CORRUPT = 11
 const NOT_A_DATABASE = 26
@@ -90,7 +109,78 @@ interface Options {
   readOnly?: boolean
 }
 
-export function openDatabase(file: string, { single = false, readOnly = false }: Options = {}): DatabaseSync {
+/** Everything readable in the database goes through these, with a name for the place it is in. */
+interface Change {
+  text: (text: string, place: string) => string
+  bytes: (bytes: Uint8Array, place: string) => Uint8Array
+  print: (print: string) => string
+}
+
+/** A mark that opens only with the key the whole file was sealed with. */
+const PROOF = 'proof'
+
+/** Where a sealed value belongs. It opens nowhere else. */
+export const PLACES = {
+  title: (kind: string, id: string) => `${kind}/${id}/title`,
+  data: (kind: string, id: string) => `${kind}/${id}/data`,
+  picture: (kind: string, id: string) => `${kind}/${id}/picture`,
+  version: (kind: string, id: string) => `${kind}/${id}/version`,
+  label: (kind: string, id: string) => `${kind}/${id}/label`,
+  folder: (id: string) => `folder/${id}`,
+  mark: (name: string) => `mark/${name}`
+}
+/** What the window had open, with unsent text. The other marks are numbers and switches. */
+export const SEALED_MARKS: readonly string[] = ['session', PROOF]
+
+const numbers = (db: DatabaseSync, table: 'items' | 'versions'): { n: number }[] => db.prepare(`SELECT n FROM ${table}`).all() as unknown as { n: number }[]
+
+/** Rewrites every value. One row at a time, because all of them together may not fit into memory. */
+function changeAll(db: DatabaseSync, { text, bytes, print }: Change): void {
+  const readItem = db.prepare('SELECT kind, id, title, data, picture FROM items WHERE n = ?')
+  const writeItem = db.prepare('UPDATE items SET title = ?, data = ?, picture = ? WHERE n = ?')
+  for (const { n } of numbers(db, 'items')) {
+    const { kind, id, title, data, picture } = readItem.get(n) as unknown as { kind: string; id: string; title: string; data: string; picture: Uint8Array | null }
+    writeItem.run(text(title, PLACES.title(kind, id)), text(data, PLACES.data(kind, id)), picture && bytes(picture, PLACES.picture(kind, id)), n)
+  }
+  const readVersion = db.prepare('SELECT kind, id, label, versions.data, print, versions.picture FROM versions JOIN items ON items.n = versions.item WHERE versions.n = ?')
+  const writeVersion = db.prepare('UPDATE versions SET label = ?, data = ?, print = ?, picture = ? WHERE n = ?')
+  for (const { n } of numbers(db, 'versions')) {
+    const row = readVersion.get(n) as unknown as { kind: string; id: string; label: string | null; data: Uint8Array; print: string; picture: Uint8Array | null }
+    const { kind, id, label, data, picture } = row
+    writeVersion.run(label === null ? null : text(label, PLACES.label(kind, id)), bytes(data, PLACES.version(kind, id)), print(row.print), picture && bytes(picture, PLACES.picture(kind, id)), n)
+  }
+  for (const { id, name } of db.prepare('SELECT id, name FROM folders').all()) {
+    db.prepare('UPDATE folders SET name = ? WHERE id = ?').run(text(String(name), PLACES.folder(String(id))), id as string)
+  }
+  for (const { name, value } of db.prepare('SELECT name, value FROM marks').all()) {
+    if (SEALED_MARKS.includes(String(name))) db.prepare('UPDATE marks SET value = ? WHERE name = ?').run(text(String(value), PLACES.mark(String(name))), name as string)
+  }
+}
+
+/** Whether this file was sealed with this key. */
+export function belongsTo(db: DatabaseSync, seal: Seal): boolean {
+  const value = db.prepare('SELECT value FROM marks WHERE name = ?').get(PROOF)?.['value']
+  try {
+    return typeof value === 'string' && seal.openText(value, PLACES.mark(PROOF)) === PROOF
+  } catch (error) {
+    if (error instanceof SealError) return false
+    throw error
+  }
+}
+
+/** For a backup from another account. What the versions and the cloud were compared by is worth nothing here. */
+export function resealDatabase(db: DatabaseSync, from: Seal, to: Seal): void {
+  together(db, () => {
+    changeAll(db, {
+      text: (value, place) => to.closeText(from.openText(value, place), place),
+      bytes: (value, place) => to.close(from.open(value, place), place),
+      print: () => ''
+    })
+    db.exec('DELETE FROM synced')
+  })
+}
+
+export function openDatabase(file: string, seal: Seal, { single = false, readOnly = false }: Options = {}): DatabaseSync {
   const fresh = !existsSync(file)
   const db = new DatabaseSync(file, { readOnly, timeout: 2000 })
   try {
@@ -106,11 +196,23 @@ export function openDatabase(file: string, { single = false, readOnly = false }:
       if (Object.values(check ?? {})[0] !== 'ok') throw new DamagedError('The database failed its check')
       if (readOnly) return db
       // A save counts only once it is on the disk, so a power cut can't take it back.
-      db.exec(`PRAGMA journal_mode = ${single ? 'DELETE' : 'WAL'}; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`)
+      db.exec(`PRAGMA journal_mode = ${single ? 'DELETE' : 'WAL'}; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;`)
       for (const [index, step] of STEPS.entries()) {
         if (index < version) continue
-        together(db, () => db.exec(`${step}; PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${index + 1};`))
+        together(db, () => {
+          db.exec(step)
+          if (index + 1 === SEALED) {
+            changeAll(db, { text: seal.closeText, bytes: seal.close, print: seal.print })
+            db.prepare('INSERT INTO marks VALUES (?, ?)').run(PROOF, seal.closeText(PROOF, PLACES.mark(PROOF)))
+            for (const { kind, id, print } of db.prepare('SELECT kind, id, print FROM synced').all()) {
+              if (print !== GONE) db.prepare('UPDATE synced SET print = ? WHERE kind = ? AND id = ?').run(seal.print(String(print)), String(kind), String(id))
+            }
+          }
+          db.exec(`PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${index + 1};`)
+        })
       }
+      // Pages the readable text was on are still in the file, and in the journal next to it.
+      if (!fresh && version < SEALED) db.exec(`VACUUM; ${single ? '' : 'PRAGMA wal_checkpoint(TRUNCATE);'}`)
       return db
     })
   } catch (error) {

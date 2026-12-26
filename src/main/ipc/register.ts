@@ -1,4 +1,4 @@
-import { dialog, ipcMain, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { dialog, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import type { AssetReply } from '@shared/assets'
 import type { CouncilEvent } from '@shared/council'
 import { parseDesign } from '@shared/cad'
@@ -6,6 +6,8 @@ import { TOOL_INFO, type WorkReply } from '@shared/engineering'
 import { Refusal } from '@shared/fields'
 import { parseMachine } from '@shared/forge'
 import { IPC } from '@shared/ipc'
+import { findProvider } from '@shared/providers'
+import type { EventType } from '@shared/security'
 import { AssetError } from '../assets/check'
 import { parseAssetChange, parseAssetDetails, parseAssetId, parseAssetUpload, parseFolders } from '../assets/parse'
 import type { AssetStore } from '../assets/store'
@@ -29,6 +31,8 @@ import type { TelemetryReader } from '../services/telemetry'
 import type { Voice } from '../voice/voice'
 import type { CloudCopy } from '../sync/cloudCopy'
 import type { Account } from '../account/account'
+import { saveOriginal } from '../assets/saving'
+import { isOwnPage } from '../window'
 import { registerAccount } from './account'
 import { registerCloudCopy } from './cloudCopy'
 import { registerComputer } from './computer'
@@ -71,8 +75,64 @@ async function work<T>(start: () => Promise<T>): Promise<WorkReply<T>> {
   }
 }
 
-interface Dependencies {
-  getWindow: () => BrowserWindow | null
+type Handle = (channel: string, run: (window: BrowserWindow, input: unknown) => unknown) => void
+interface Gate {
+  handle: Handle
+  /** For messages nobody waits for. */
+  listen: Handle
+  /** Takes every handler away again, so whoever asks finds nothing there. */
+  close: () => void
+}
+
+/** Only the top frame of JAY's own page may call in, and it hears nothing about faults inside. */
+export function createGate({ getWindow, onStranger }: { getWindow: () => BrowserWindow | null; onStranger: (channel: string) => void }): Gate {
+  const check = (event: IpcMainEvent | IpcMainInvokeEvent, channel: string): BrowserWindow => {
+    const window = getWindow()
+    const frame = event.senderFrame
+    if (!window || !frame || frame !== window.webContents.mainFrame || !isOwnPage(frame.url)) {
+      onStranger(channel)
+      throw new Error('Rejected IPC call from an unknown sender')
+    }
+    return window
+  }
+  const channels: string[] = []
+  const heard: string[] = []
+  return {
+    handle: (channel, run) => {
+      ipcMain.handle(channel, (event, input: unknown) => run(check(event, channel), input))
+      channels.push(channel)
+    },
+    listen: (channel, run) => {
+      ipcMain.on(channel, (event, input: unknown) => {
+        try {
+          run(check(event, channel), input)
+        } catch (error) {
+          console.warn('[jay] A message was refused', channel, error instanceof Error ? error.name : '')
+        }
+      })
+      heard.push(channel)
+    },
+    close: () => {
+      for (const channel of channels.splice(0)) ipcMain.removeHandler(channel)
+      for (const channel of heard.splice(0)) ipcMain.removeAllListeners(channel)
+    }
+  }
+}
+
+export function registerWindow(handle: Handle): void {
+  handle(IPC.windowAction, (window, input) => {
+    switch (parseWindowAction(input)) {
+      case 'minimize':
+        return window.minimize()
+      case 'toggle-maximize':
+        return window.isMaximized() ? window.unmaximize() : window.maximize()
+      case 'close':
+        return window.close()
+    }
+  })
+}
+
+export interface HomeServices {
   assistant: Assistant
   council: Council
   provider: ChatProvider
@@ -91,20 +151,12 @@ interface Dependencies {
   plan: Plan
   summonTaken: () => boolean
   telemetry: TelemetryReader
+  /** For the security log. */
+  note: (type: EventType, detail?: string) => void
 }
 
-export function registerIpc(deps: Dependencies): void {
-  /** Only the app's own top frame may call in. */
-  const checkSender = (event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow => {
-    const window = deps.getWindow()
-    if (!window || event.senderFrame !== window.webContents.mainFrame) {
-      throw new Error('Rejected IPC call from an unknown sender')
-    }
-    return window
-  }
-  const handle = (channel: string, run: (window: BrowserWindow, input: unknown) => unknown): void =>
-    ipcMain.handle(channel, (event, input: unknown) => run(checkSender(event), input))
-
+/** Everything that belongs to an account. These handlers exist only while somebody is signed in. */
+export function registerHome({ handle, listen }: Pick<Gate, 'handle' | 'listen'>, deps: HomeServices): void {
   registerComputer(handle, deps.computer)
   registerCloudCopy(handle, deps.cloudCopy)
   registerAccount(handle, deps.account)
@@ -136,17 +188,24 @@ export function registerIpc(deps: Dependencies): void {
   )
   handle(IPC.modelDownloadCancel, () => deps.downloads.cancel())
   handle(IPC.cloudState, () => deps.cloud.state())
-  handle(IPC.cloudConnect, (_, input) => deps.cloud.connect(parseProviderId(input)))
+  handle(IPC.cloudConnect, async (_, input) => {
+    const provider = parseProviderId(input)
+    const result = await deps.cloud.connect(provider)
+    if (result.ok) deps.note('key-saved', findProvider(provider)?.name)
+    return result
+  })
   handle(IPC.cloudTest, (_, input) => deps.cloud.test(parseProviderId(input)))
-  handle(IPC.cloudDisconnect, (_, input) => deps.cloud.disconnect(parseProviderId(input)))
+  handle(IPC.cloudDisconnect, async (_, input) => {
+    const provider = parseProviderId(input)
+    const state = await deps.cloud.disconnect(provider)
+    deps.note('key-removed', findProvider(provider)?.name)
+    return state
+  })
   handle(IPC.cloudChange, (_, input) => deps.cloud.change(parseCloudChange(input)))
   handle(IPC.voiceStatus, () => deps.voice.status())
   handle(IPC.voiceListen, (_, input) => deps.voice.listen(parseListenMode(input)))
   // Ten times a second and nobody waits for an answer, so this one is a plain message.
-  ipcMain.on(IPC.voiceSound, (event, input: unknown) => {
-    checkSender(event)
-    deps.voice.feed(parseSound(input))
-  })
+  listen(IPC.voiceSound, (_, input) => deps.voice.feed(parseSound(input)))
   handle(IPC.voiceSpeak, (_, input) => deps.voice.speak(parseSpeakRequest(input)))
   handle(IPC.voiceInstall, (window, input) =>
     deps.voice.install(parseVoiceFile(input), (progress) => {
@@ -163,7 +222,7 @@ export function registerIpc(deps: Dependencies): void {
   handle(IPC.assetsChange, (_, input) => deps.assets.change(parseAssetChange(input)))
   handle(IPC.assetsFolders, (_, input) => deps.assets.setFolders(parseFolders(input)))
   handle(IPC.assetsRemove, (_, input) => deps.assets.remove(parseAssetId(input)))
-  handle(IPC.assetsReveal, (_, input) => shell.showItemInFolder(deps.assets.locate(parseAssetId(input))))
+  handle(IPC.assetsSave, (window, input) => answer(saveOriginal(window, deps.assets, parseAssetId(input))))
   handle(IPC.toolsStatus, (_, input) => deps.toolbox.status(input === true))
   handle(IPC.toolsChoose, async (window, input) => {
     const tool = parseTool(input)
@@ -237,14 +296,4 @@ export function registerIpc(deps: Dependencies): void {
   handle(IPC.settingsUpdate, (_, input) => deps.settings.update(parseSettingsPatch(input)))
   handle(IPC.planAccess, () => deps.plan.access())
   handle(IPC.telemetryRead, () => deps.telemetry.read())
-  handle(IPC.windowAction, (window, input) => {
-    switch (parseWindowAction(input)) {
-      case 'minimize':
-        return window.minimize()
-      case 'toggle-maximize':
-        return window.isMaximized() ? window.unmaximize() : window.maximize()
-      case 'close':
-        return window.close()
-    }
-  })
 }

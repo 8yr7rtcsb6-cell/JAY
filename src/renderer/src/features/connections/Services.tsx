@@ -28,14 +28,7 @@ export function Services({ state }: { state: CloudState }): React.JSX.Element {
         <p>
           Copy a key from the service, then press Paste key. JAY reads it straight from the clipboard, checks it, and clears the clipboard. It never appears on screen.
         </p>
-        {state.keysAreSaved ? (
-          <p className="text-mute">Your keys are encrypted by your computer’s own credential store.</p>
-        ) : (
-          <p role="alert" className="text-amber">
-            This computer has no secure credential store JAY can use, so keys are kept in memory and forgotten when you close JAY. On Linux, installing GNOME Keyring or
-            KWallet fixes this.
-          </p>
-        )}
+        <p className="text-mute">Your keys are encrypted with your account’s own key, and by your computer’s credential store where it has one. The interface never gets them.</p>
       </div>
       <ul>
         {items.map(({ info, connection }) => (

@@ -191,8 +191,6 @@ export interface CloudCaps extends RequestCaps {
 
 /** What the interface knows about cloud services. API keys are deliberately not in here. */
 export interface CloudState {
-  /** False when this computer has no secure credential store, so keys last until JAY closes. */
-  keysAreSaved: boolean
   /** Date of the bundled price list. */
   pricesDate: string
   /** US dollars per month for all services together. */

@@ -16,6 +16,7 @@ import { createListener, type Detection, type Listener } from '../src/main/voice
 import { prepareVoice, toClauses } from '../src/main/voice/piper'
 import { cleanTranscript } from '../src/main/voice/voice'
 import { splitCall } from '../src/main/voice/wake'
+import { plainFile } from './safe'
 
 describe('hey JAY', () => {
   it.each([
@@ -354,6 +355,6 @@ describe('voice settings', () => {
     const { writeFile } = await import('node:fs/promises')
     const path = join(await mkdtemp(join(tmpdir(), 'jay-settings-')), 'settings.json')
     await writeFile(path, JSON.stringify({ speakReplies: true }))
-    expect((await createSettingsStore(path)).get().voice).toMatchObject({ replies: 'always', voice: 'system' })
+    expect((await createSettingsStore(plainFile(path))).get().voice).toMatchObject({ replies: 'always', voice: 'system' })
   })
 })

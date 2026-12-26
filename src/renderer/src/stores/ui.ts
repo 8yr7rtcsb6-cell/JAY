@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { SectionId } from '@/app/sections'
 
 export type SettingsTab =
-  | 'services' | 'spending' | 'local' | 'personality' | 'voice' | 'camera' | 'hands' | 'look' | 'quality' | 'machines' | 'tools' | 'memory' | 'copy' | 'privacy' | 'shortcuts' | 'plans'
+  | 'services' | 'spending' | 'local' | 'personality' | 'voice' | 'camera' | 'hands' | 'look' | 'quality' | 'machines' | 'tools' | 'memory' | 'copy' | 'privacy' | 'shortcuts' | 'plans' | 'security'
 
 interface UiState {
   section: SectionId

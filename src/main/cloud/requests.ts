@@ -1,5 +1,5 @@
 import type { RequestCaps } from '@shared/types'
-import { createJsonFile } from '../services/jsonFile'
+import type { JsonFile } from '../services/jsonFile'
 
 const MINUTE_MS = 60_000
 
@@ -12,8 +12,7 @@ export interface RequestLog {
   add: () => void
 }
 
-export async function createRequestLog(path: string, now: () => Date): Promise<RequestLog> {
-  const file = createJsonFile(path)
+export async function createRequestLog(file: JsonFile, now: () => Date): Promise<RequestLog> {
   const saved = await file.read()
   /** Send times of today's requests. */
   let times = Array.isArray(saved) ? saved.filter((time): time is number => Number.isFinite(time)) : []

@@ -20,6 +20,7 @@ import { report, type Approved, type Link } from '../src/main/forge/links/types'
 import { parsePrepare, parseStart } from '../src/main/forge/parse'
 import { createForgeStore } from '../src/main/forge/store'
 import { runTask, type Compute } from '../src/main/forge/tasks'
+import { testSafe } from './safe'
 
 const GCODE = new Uint8Array(Buffer.from('M104 S210\nG28\nG1 X10 Y10 Z0.2 F600\nG1 X60 E2\nG1 Y60 E2\n'))
 const all = [...START_CHECK_IDS]
@@ -34,7 +35,7 @@ afterEach(async () => {
 const memoryVault = (): Vault => {
   const held = new Map<string, string>()
   return {
-    isSecure: async () => true, has: (id) => held.has(id), get: async (id) => held.get(id) ?? null,
+    has: (id) => held.has(id), get: async (id) => held.get(id) ?? null,
     set: async (id, secret) => void held.set(id, secret), remove: async (id) => void held.delete(id)
   }
 }
@@ -61,7 +62,7 @@ async function bench(more: Partial<MachineDraft> = {}, requireMachines = (): voi
   const approve = vi.fn(async (_: ApprovalQuestion) => true)
   const clock = { now: Date.parse('2026-01-01T10:00:00Z') }
   const forge = createForge({
-    store: await createForgeStore(folder), vault: memoryVault(), http, compute, approve, requireMachines,
+    store: await createForgeStore(folder, testSafe(folder)), vault: memoryVault(), http, compute, approve, requireMachines,
     clipboard: { read: () => ' secret-key ', clear: async () => undefined },
     slicer: { command: async () => '', slice: async () => GCODE, presets: { printers: async () => [], choices: async () => ({ qualities: [], materials: [], quality: '', material: '' }), settings: async () => ({ machine: {}, process: {}, filament: {} }) } },
     now: () => new Date(clock.now), link: () => link
@@ -266,7 +267,7 @@ describe('machines', () => {
   })
   it('comes back with its machines and files', async () => {
     const { id, job } = await bench()
-    const { data } = await createForgeStore(folder)
+    const { data } = await createForgeStore(folder, testSafe(folder))
     expect([data.machines[0]?.id, data.jobs[0]?.id]).toEqual([id, job])
   })
   it('shows a camera only after the user allowed it', async () => {

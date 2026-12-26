@@ -63,7 +63,7 @@ export function StoredData({ overview: { counts, versions, bytes, bin }, onChang
         ))}
       </ul>
       <p className="mt-3 text-sm text-mute">
-        {versions} older {versions === 1 ? 'version' : 'versions'}. {formatBytes(bytes)} in one SQLite file on this computer. It isn’t encrypted, so anyone who can use your account on this computer can read it.
+        {versions} older {versions === 1 ? 'version' : 'versions'}. {formatBytes(bytes)} in one SQLite file on this computer. The contents are encrypted, and only your password opens them. What you export isn’t, so that other programs can read it.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => void save('all')}>Export everything</Button>

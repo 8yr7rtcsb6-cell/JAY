@@ -13,6 +13,7 @@ import { createSettingsStore } from '../src/main/services/settings'
 import { toContext } from '../src/renderer/src/lib/history'
 import { noComputer } from './noComputer'
 import { reachOf } from '../src/renderer/src/lib/modes'
+import { plainFile } from './safe'
 
 const CLAUDE = 'anthropic::claude-opus-5-6'
 const HAIKU = 'anthropic::claude-haiku-5-5'
@@ -156,9 +157,9 @@ describe('settings', () => {
   it('starts in Eco Mode, but keeps a paid model someone already used', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'jay-settings-'))
     const path = join(folder, 'settings.json')
-    expect((await createSettingsStore(path)).get().mode).toBe('eco')
+    expect((await createSettingsStore(plainFile(path))).get().mode).toBe('eco')
     await writeFile(path, JSON.stringify({ model: CLAUDE }))
-    expect((await createSettingsStore(path)).get()).toMatchObject({ mode: 'smart', model: '', smart: { pinned: CLAUDE, authorised: [] } })
+    expect((await createSettingsStore(plainFile(path))).get()).toMatchObject({ mode: 'smart', model: '', smart: { pinned: CLAUDE, authorised: [] } })
     await rm(folder, { recursive: true })
   })
 

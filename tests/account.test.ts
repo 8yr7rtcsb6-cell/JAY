@@ -11,6 +11,7 @@ import { parseLogin, parsePlanChoice } from '../src/main/ipc/account'
 import { createChoiceStore, type ChoiceStore } from '../src/main/plan/choice'
 import { createJsonFile } from '../src/main/services/jsonFile'
 import { createRemote } from '../src/main/sync/remote'
+import { plainFile, testSeal } from './safe'
 
 const cleanUp: (() => void)[] = []
 afterEach(() => cleanUp.splice(0).forEach((end) => end()))
@@ -66,7 +67,7 @@ async function bench({ browser = async (back) => fetch(`${back}?code=good`), on 
   const allowed = { yes: true }
   const service = createRemote({
     project: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, key: 'public' },
-    vault: await createVault(join(folder, 'session.json'), cipher), mayConnect: () => allowed.yes
+    vault: await createVault(plainFile(join(folder, 'session.json')), cipher, testSeal()), mayConnect: () => allowed.yes
   })
   const choices = await createChoiceStore(createJsonFile(join(folder, 'plan.json')))
   const onSignIn = vi.fn(async () => undefined)

@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, open, readdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
+import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CadDesign } from '../src/shared/cad'
 import type { ItemRef } from '../src/shared/library'
@@ -14,20 +15,26 @@ import { buildSystemPrompt } from '../src/main/assistant/persona'
 import { createStepStore } from '../src/main/engineering/steps'
 import { exportFrom } from '../src/main/memory/exporting'
 import { parseFolderList, parsePicture, parseSave, parseSession, parseVersion, parseWhat } from '../src/main/memory/parse'
-import { createPortable } from '../src/main/memory/portable'
+import { createPortable, LockedError } from '../src/main/memory/portable'
 import { chooseMemories } from '../src/main/memory/recall'
 import { createLibraryStore, type LibraryStore } from '../src/main/memory/store'
+import { PLACES } from '../src/main/memory/database'
+import { createKeys, newRecoveryCode, type Locks } from '../src/main/security/keys'
+import { sealFolder } from '../src/main/security/safe'
 import { oldBackups, surplus } from '../src/main/memory/versions'
+import { testSafe, testSeal } from './safe'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
+const keys = createKeys({ memory: 64, rounds: 1 })
+const CODE = newRecoveryCode()
 let folder = ''
 let clock = Date.UTC(2026, 11, 1, 12)
 const stores: LibraryStore[] = []
 const now = (): number => clock
 
-async function start(at = join(folder, 'library')): Promise<LibraryStore> {
-  const store = await createLibraryStore(at, now)
+async function start(at = join(folder, 'library'), key = 7): Promise<LibraryStore> {
+  const store = await createLibraryStore(at, testSafe(join(at, '..'), key), now)
   stores.push(store)
   return store
 }
@@ -87,6 +94,9 @@ describe('library', () => {
     await writeFile(join(at, 'memories.json'), JSON.stringify([old, { broken: true }]))
     await writeFile(join(at, 'projects.json'), JSON.stringify([project(2)]))
     await writeFile(join(at, 'designs.json'), '[{"id": "1", "te')
+    // As when an account opens for the first time.
+    await sealFolder(folder, testSafe(folder))
+    expect(await isOnDisk('Likes Rust')).toEqual([])
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const store = await start()
     const { library } = store.load()
@@ -119,14 +129,15 @@ describe('crashes and damage', () => {
   it('has everything that was saved when the program is killed', async () => {
     const at = join(folder, 'library')
     const script = join(folder, 'kill.mjs')
+    const { closeText: sealed } = testSeal()
     // Another process writes and gets no chance to close.
     ;(await start(at)).close()
     await writeFile(script, `
       import { DatabaseSync } from 'node:sqlite'
       const db = new DatabaseSync(${JSON.stringify(join(at, 'jay.db'))})
       db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; UPDATE marks SET value = 'yes' WHERE name = 'open'")
-      db.prepare("INSERT INTO marks VALUES ('session', ?) ON CONFLICT DO UPDATE SET value = excluded.value").run(${JSON.stringify(JSON.stringify({ section: 'studio', conversation: 'c1', project: 'p1', design: null, draft: 'half a sen' }))})
-      db.prepare("INSERT INTO items (kind, id, title, at, data) VALUES ('memories', 'm1', 'x', 1, ?)").run(${JSON.stringify(JSON.stringify(memory))})
+      db.prepare("INSERT INTO marks VALUES ('session', ?) ON CONFLICT DO UPDATE SET value = excluded.value").run(${JSON.stringify(sealed(JSON.stringify({ section: 'studio', conversation: 'c1', project: 'p1', design: null, draft: 'half a sen' }), PLACES.mark('session')))})
+      db.prepare("INSERT INTO items (kind, id, title, at, data) VALUES ('memories', 'm1', ?, 1, ?)").run(${JSON.stringify(sealed('x', PLACES.title('memories', 'm1')))}, ${JSON.stringify(sealed(JSON.stringify(memory), PLACES.data('memories', 'm1')))})
       db.exec('BEGIN'); db.exec("INSERT INTO items (kind, id, title, at, data) VALUES ('memories', 'm2', 'x', 1, '{}')")
       process.kill(process.pid, 'SIGKILL')`)
     await expect(promisify(execFile)(process.execPath, [script])).rejects.toMatchObject({ signal: 'SIGKILL' })
@@ -182,8 +193,50 @@ describe('crashes and damage', () => {
     db.exec('PRAGMA user_version = 99')
     db.close()
     const before = await readFile(file)
-    await expect(createLibraryStore(join(folder, 'library'), now)).rejects.toThrow('newer version')
+    await expect(createLibraryStore(join(folder, 'library'), testSafe(folder), now)).rejects.toThrow('newer version')
     expect((await readFile(file)).equals(before)).toBe(true)
+  })
+})
+
+describe('a library from before there were accounts', () => {
+  /** What version 2 of the database looked like: the same tables, in plain text, with the search index on the disk. */
+  function makeOld(file: string, text: string): void {
+    const db = new DatabaseSync(file)
+    db.exec("PRAGMA journal_mode = DELETE; DELETE FROM marks WHERE name = 'proof'; CREATE VIRTUAL TABLE search USING fts5 (title, body, tokenize = 'unicode61 remove_diacritics 2'); PRAGMA user_version = 2")
+    const old = project(2, { name: text, about: `${text} for the garden` })
+    db.prepare("INSERT INTO items (n, kind, id, title, at, data) VALUES (1, 'projects', 'p1', ?, 1, ?)").run(text, JSON.stringify(old))
+    db.prepare("INSERT INTO versions (item, at, kept, label, count, print, data) VALUES (1, 1, 1, ?, 2, 'print', ?)").run(`${text} v1`, gzipSync(JSON.stringify(old)))
+    db.prepare("INSERT INTO folders VALUES ('f1', ?, 0)").run(`${text} folder`)
+    db.prepare("INSERT INTO search (rowid, title, body) VALUES (1, ?, ?)").run(text, `${text} for the garden`)
+    db.prepare("INSERT INTO marks VALUES ('session', ?) ON CONFLICT DO UPDATE SET value = excluded.value").run(JSON.stringify({ section: 'studio', conversation: null, project: 'p1', design: null, draft: `${text} draft` }))
+    db.close()
+  }
+  it('is sealed in one go, with its versions, folders and every backup', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    ;(await start()).close()
+    const at = join(folder, 'library')
+    const backup = join(at, 'backups', `${clock - DAY}-auto.db`)
+    const broken = join(at, 'backups', `${clock - 2 * DAY}-manual.db`)
+    const aside = join(at, 'backups', `${clock - 3 * DAY}-damaged.db`)
+    for (const file of [backup, broken, aside]) await copyFile(join(at, 'jay.db'), file)
+    makeOld(join(at, 'jay.db'), 'Nightingale')
+    for (const file of [backup, broken, aside]) makeOld(file, 'Nightingale')
+    for (const file of [broken, aside]) await truncate(file, 30_000)
+    expect((await isOnDisk('Nightingale')).length).toBe(4)
+
+    const store = await start()
+    expect(await isOnDisk('Nightingale')).toEqual([])
+    expect(store.load()).toMatchObject({ library: { projects: [{ name: 'Nightingale' }] }, folders: [{ name: 'Nightingale folder' }], session: null })
+    expect(store.search('garden')).toMatchObject([{ id: 'p1' }])
+    const [version] = store.versions(PROJECT)
+    expect(version?.label).toBe('Nightingale v1')
+    expect(store.version(version?.number ?? 0)).toMatchObject({ name: 'Nightingale' })
+    // The sound backup still works, and the broken one is listed as what it is.
+    expect((await store.overview()).backups.map(({ kind }) => kind)).toEqual(['auto', 'damaged', 'damaged'])
+    await save(store, 'projects', [], ['p1'])
+    await store.replaceWith(store.backups.path(`${clock - DAY}-auto.db`))
+    expect(store.load().library.projects).toMatchObject([{ name: 'Nightingale' }])
+    expect(await isOnDisk('Nightingale')).toEqual([])
   })
 })
 
@@ -267,12 +320,12 @@ describe('deleting', () => {
     await save(store, 'conversations', [talk('c1', secret, `Tell me about ${secret}`, `${secret} is tall`), talk('c2', 'Other', 'Hello', 'Hi')])
     await store.backUp('auto')
     await store.backUp('manual')
-    expect((await isOnDisk(secret)).length).toBeGreaterThan(1)
+    // Sealed, so it can't be read there even before it goes.
+    expect(await isOnDisk(secret)).toEqual([])
     // Forgetting a memory is for good at once.
     await save(store, 'memories', [], ['m2'])
     await save(store, 'conversations', [], ['c1'])
     await store.purge([{ kind: 'conversations', id: 'c1' }])
-    expect(await isOnDisk(secret)).toEqual([])
     const { backups } = await store.overview()
     await store.replaceWith(store.backups.path(backups[0]?.name ?? ''))
     expect(store.load().library).toMatchObject({ memories: [memory], conversations: [{ id: 'c2' }] })
@@ -308,7 +361,7 @@ describe('deleting', () => {
 
   it('keeps a deleted 3D model as long as an older version shows it', async () => {
     const store = await start()
-    const assets = await createAssetStore(join(folder, 'assets'), store.needs)
+    const assets = await createAssetStore(join(folder, 'assets'), testSafe(folder), store.needs)
     const triangle = Buffer.from('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n')
     const { id } = await assets.add({ name: 'Part', format: 'stl', files: [{ path: 'part.stl', bytes: new Uint8Array(triangle) }] })
     await assets.finish({ id, stats: { size: [1, 1, 0], triangles: 1, parts: 1, textures: 0 }, warnings: [], preview: new Uint8Array([1]) })
@@ -369,13 +422,16 @@ describe('backups', () => {
 
   it('carries models and STEP files to another computer, and notices damage', async () => {
     const source = '11111111-2222-4333-8444-555555555555'
-    const setUp = async (at: string) => {
-      const library = await start(join(folder, at, 'library'))
-      const assets = await createAssetStore(join(folder, at, 'assets'), library.needs)
-      const steps = createStepStore(join(folder, at, 'steps'))
-      return { library, assets, steps, portable: createPortable({ library, assets, steps, temporary: () => join(folder, at, 'draft') }) }
+    const setUp = async (at: string, key: number) => {
+      const safe = testSafe(join(folder, at), key)
+      const raw = Buffer.alloc(32, key)
+      const locks: Locks = { password: await keys.lockWithPassword(raw, at, `password of ${at}`), recovery: keys.lockWithCode(raw, at, CODE) }
+      const library = await start(join(folder, at, 'library'), key)
+      const assets = await createAssetStore(join(folder, at, 'assets'), safe, library.needs)
+      const steps = createStepStore(join(folder, at, 'steps'), safe)
+      return { library, assets, steps, portable: createPortable({ library, assets, steps, seal: safe.seal, keys, account: { id: at, locks: () => locks }, temporary: () => join(folder, at, 'draft') }) }
     }
-    const one = await setUp('one')
+    const one = await setUp('one', 1)
     const bytes = new Uint8Array(Buffer.from('solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n'))
     const { id } = await one.assets.add({ name: 'Part', format: 'stl', files: [{ path: 'part.stl', bytes }] })
     await one.assets.finish({ id, stats: { size: [1, 1, 0], triangles: 1, parts: 1, textures: 0 }, warnings: [], preview: new Uint8Array([1]) })
@@ -389,9 +445,14 @@ describe('backups', () => {
     const file = join(folder, 'full.jaybackup')
     await one.portable.write(file)
 
-    const two = await setUp('two')
+    const two = await setUp('two', 2)
     await save(two.library, 'memories', [memory])
-    await two.portable.read(file)
+    // Another account, so it takes the password or the code from when it was made.
+    await expect(two.portable.check(file)).rejects.toThrow(LockedError)
+    await expect(two.portable.read(file, 'password of two')).rejects.toThrow('doesn’t open this')
+    expect(two.library.load().library.memories).toEqual([memory])
+    await two.portable.read(file, 'password of one')
+    expect(await isOnDisk('Bracket')).toEqual([])
     expect(two.library.load().library).toMatchObject({ memories: [], projects: [{ name: 'Bracket' }] })
     expect((await two.assets.read(id))[0]?.bytes).toEqual(bytes)
     expect(two.library.load().library.designs[0]?.parts[0]?.features).toMatchObject([{ do: 'body', source }])
@@ -400,15 +461,15 @@ describe('backups', () => {
     const db = new DatabaseSync(file)
     db.exec("UPDATE files SET data = x'00' WHERE name = 'part.stl'")
     db.close()
-    const three = await setUp('three')
+    const three = await setUp('three', 3)
     await save(three.library, 'memories', [memory])
-    await expect(three.portable.read(file)).rejects.toThrow('damaged')
+    await expect(three.portable.read(file, CODE)).rejects.toThrow('damaged')
     expect(three.library.load().library.memories).toEqual([memory])
     // A name that would leave the folder is refused before anything is written.
     const evil = new DatabaseSync(file)
     evil.exec(`DELETE FROM models; UPDATE files SET owner = '${source}'; UPDATE files SET name = '../../evil' WHERE name = 'original.step'`)
     evil.close()
-    await expect(three.portable.read(file)).rejects.toThrow()
+    await expect(three.portable.read(file, CODE)).rejects.toThrow()
     expect((await readdir(folder, { recursive: true })).some((name) => name.includes('evil'))).toBe(false)
   })
 })

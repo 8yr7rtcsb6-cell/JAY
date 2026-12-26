@@ -10,8 +10,6 @@ export interface CloudCopySettings {
 export interface CloudCopyState {
   /** Email of whoever is signed in, or null. */
   account: string | null
-  /** False when this computer has no safe place for the sign-in, so it ends with JAY. */
-  remembers: boolean
   /** When everything was last up to date. */
   at: number | null
 }

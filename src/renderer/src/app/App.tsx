@@ -16,6 +16,7 @@ import { JayPanel } from '@/features/jay/JayPanel'
 import { MemoryView } from '@/features/memory/MemoryView'
 import { PhysicsView } from '@/features/physics/PhysicsView'
 import { ProjectsView } from '@/features/projects/ProjectsView'
+import { SecurityView } from '@/features/security/SecurityView'
 import { SettingsView } from '@/features/settings/SettingsView'
 import { Stage } from '@/features/stage/Stage'
 import { flushPersist, startPersist } from '@/lib/persist'
@@ -70,6 +71,8 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
       return <MemoryView />
     case 'connections':
       return <ConnectionsView />
+    case 'security':
+      return <SecurityView />
     case 'settings':
       return <SettingsView />
   }
@@ -122,6 +125,7 @@ function onShortcut(event: KeyboardEvent): void {
   event.preventDefault()
 }
 
+/** JAY for whoever is signed in. */
 export function App(): React.JSX.Element | null {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [recovery, setRecovery] = useState<Recovery | null>(null)

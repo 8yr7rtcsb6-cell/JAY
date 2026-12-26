@@ -55,3 +55,10 @@ export function parseKeep(value: unknown): { item: ItemRef; label: string | null
 }
 export const parseWhat = (value: unknown): ExportWhat => (value === 'all' ? 'all' : typeof value === 'string' ? kindOf(value) : parseRef(value))
 export const parseWipe = (value: unknown): CollectionName | 'all' => (value === 'all' ? 'all' : kindOf(value))
+
+/** A password or recovery code for a backup. The message never repeats it. */
+export function parseSecret(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length === 0 || value.length > 512) throw new TypeError('Not a password')
+  return value
+}

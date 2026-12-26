@@ -14,6 +14,7 @@ import { createRequestLog } from '../src/main/cloud/requests'
 import { createUsageStore } from '../src/main/cloud/usage'
 import { createVault, type Cipher } from '../src/main/cloud/vault'
 import { parseCloudChange } from '../src/main/ipc/validate'
+import { plainFile, testSeal } from './safe'
 
 const KEY = `sk-ant-api03-${'s3cret'.repeat(8)}`
 const MODEL: ListedModel = { id: 'm', label: 'M', price: { input: 1, output: 10 } }
@@ -33,7 +34,7 @@ let requests: CloudRequest[] = []
 let models: ListedModel[] = [MODEL]
 let stream: CloudAdapter['stream']
 
-async function open(secure = true): Promise<Cloud> {
+async function open(secure = true, key = 7): Promise<Cloud> {
   const fake: CloudAdapter = {
     keyPattern: /^sk-ant-/,
     keyHint: 'It starts with sk-ant-.',
@@ -45,10 +46,10 @@ async function open(secure = true): Promise<Cloud> {
   }
   return createCloud({
     adapters: { ...createAdapters(), anthropic: fake, openai: fake },
-    vault: await createVault(join(folder, 'credentials.json'), cipher(secure)),
-    config: await createCloudConfig(join(folder, 'connections.json')),
-    usage: await createUsageStore(join(folder, 'usage.json'), () => now),
-    requests: await createRequestLog(join(folder, 'requests.json'), () => now),
+    vault: await createVault(plainFile(join(folder, 'credentials.json')), cipher(secure), testSeal(key)),
+    config: await createCloudConfig(plainFile(join(folder, 'connections.json'))),
+    usage: await createUsageStore(plainFile(join(folder, 'usage.json')), () => now),
+    requests: await createRequestLog(plainFile(join(folder, 'requests.json')), () => now),
     clipboard: {
       read: async () => clipboard,
       clear: async () => {
@@ -103,7 +104,8 @@ describe('API keys', () => {
   it('are sealed on disk, private to the user, and gone from the clipboard', async () => {
     const cloud = await connected()
     const saved = await everythingOnDisk()
-    expect(saved).toContain(Buffer.from(flip(KEY)).toString('base64'))
+    // Even the credential store only gets it sealed.
+    expect(saved).not.toContain(Buffer.from(flip(KEY)).toString('base64'))
     expect(saved).not.toContain(KEY)
     expect(saved).not.toContain(Buffer.from(KEY).toString('base64'))
     if (process.platform !== 'win32') {
@@ -116,14 +118,17 @@ describe('API keys', () => {
     expect(requests[0]?.key).toBe(KEY)
   })
 
-  it('are never written without a secure store, and last until JAY closes', async () => {
+  it('are sealed with the account’s key also without a credential store, and open for nobody else', async () => {
     const cloud = await open(false)
     clipboard = KEY
     expect((await cloud.connect('anthropic')).ok).toBe(true)
-    expect(await cloud.state()).toMatchObject({ keysAreSaved: false })
     expect(await everythingOnDisk()).not.toMatch(/s3cret|terc3s/)
-    expect(await readdir(folder)).not.toContain('credentials.json')
-    expect((await (await open(false)).state()).providers[0]?.connected).toBe(false)
+    await cloud.change({ type: 'models', provider: 'anthropic', enabled: ['m'] })
+    await cloud.change({ type: 'limit', provider: 'anthropic', limit: 10 })
+    await ask(await open(false))
+    expect(requests[0]?.key).toBe(KEY)
+    await expect(open(false, 8).then((other) => ask(other))).rejects.toThrow()
+    expect(requests).toHaveLength(1)
   })
 
   it('refuses a clipboard that holds something else, without repeating or clearing it', async () => {

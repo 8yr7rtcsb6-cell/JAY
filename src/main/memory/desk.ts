@@ -1,12 +1,13 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dialog, shell, type BrowserWindow } from 'electron'
-import { KIND_NAMES, type ExportWhat, type ItemRef } from '@shared/library'
+import { KIND_NAMES, type BackupOpened, type ExportWhat, type ItemRef } from '@shared/library'
 import type { CollectionName } from '@shared/types'
 import type { AssetStore } from '../assets/store'
 import type { StepStore } from '../engineering/steps'
 import { exportFrom } from './exporting'
-import type { Portable } from './portable'
+import type { EventType } from '@shared/security'
+import { LockedError, type Portable } from './portable'
 import type { LibraryStore } from './store'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -22,11 +23,14 @@ export interface Desk {
   backUp: () => Promise<void>
   goBackTo: (name: string) => Promise<void>
   saveBackup: () => Promise<boolean>
-  openBackup: () => Promise<boolean>
+  /** `locked` when it needs the password or recovery code of the account it is from. Then it is called again with that. */
+  openBackup: (secret?: string) => Promise<BackupOpened>
   reveal: () => void
   /** Makes automatic backups and clears what is due, now and every hour. */
   tend: () => void
-  close: () => void
+  close: () => Promise<void>
+  /** For the end of the program, when there is no time to wait. */
+  closeNow: () => void
 }
 
 interface Dependencies {
@@ -40,14 +44,18 @@ interface Dependencies {
   /** The library here is about to be another one, and the cloud must not undo that. */
   leaveCloud: () => Promise<void>
   isInCloud: () => Promise<boolean>
+  /** For the security log. */
+  note: (type: EventType, detail?: string) => void
 }
 
 const safeName = (name: string): string => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 80) || 'JAY'
 
-export function createDesk({ library, portable, assets, steps, folder, getWindow, stopEverything, leaveCloud, isInCloud }: Dependencies): Desk {
+export function createDesk({ library, portable, assets, steps, folder, getWindow, stopEverything, leaveCloud, isInCloud, note }: Dependencies): Desk {
   /** One at a time: a backup must not run while the file under it is exchanged. */
   let queue: Promise<unknown> = Promise.resolve()
   let timer: NodeJS.Timeout | undefined
+  let first: NodeJS.Timeout | undefined
+  let lockedBackup: string | null = null
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = queue.then(run)
     queue = next.catch(() => undefined)
@@ -97,13 +105,17 @@ export function createDesk({ library, portable, assets, steps, folder, getWindow
       stopEverything()
       if (what === 'all') await leaveCloud()
       await inTurn(async () => clearFiles(await library.wipe(what)))
+      note('data-deleted', what)
       startAfresh()
       return true
     },
     async export(what) {
       const { name, extension, text } = exportFrom(library, what, new Date())
       const file = await saveTo('Export', name, extension, extension === 'md' ? 'Text (Markdown)' : 'JSON')
-      if (file) await writeFile(file, text)
+      if (file) {
+        await writeFile(file, text, { mode: 0o600 })
+        note('exported', typeof what === 'string' ? what : what.kind)
+      }
       return file !== null
     },
     backUp: () => inTurn(() => library.backUp('manual')),
@@ -115,20 +127,35 @@ export function createDesk({ library, portable, assets, steps, folder, getWindow
     },
     async saveBackup() {
       const file = await saveTo('Save a full backup', `JAY backup ${new Date().toISOString().slice(0, 10)}`, 'jaybackup', 'JAY backup')
-      if (file) await inTurn(() => portable.write(file))
+      if (file) {
+        await inTurn(() => portable.write(file))
+        note('backup-saved')
+      }
       return file !== null
     },
-    async openBackup() {
-      const window = getWindow()
-      if (!window) return false
-      const { canceled, filePaths } = await dialog.showOpenDialog(window, { title: 'Open a backup', properties: ['openFile'], filters: [{ name: 'JAY backup', extensions: ['jaybackup', 'db'] }] })
-      const [file] = filePaths
-      if (canceled || !file) return false
+    async openBackup(secret) {
+      let file = secret === undefined ? null : lockedBackup
+      if (!file) {
+        const window = getWindow()
+        if (!window) return 'cancelled'
+        const { canceled, filePaths } = await dialog.showOpenDialog(window, { title: 'Open a backup', properties: ['openFile'], filters: [{ name: 'JAY backup', extensions: ['jaybackup', 'db'] }] })
+        file = canceled ? null : (filePaths[0] ?? null)
+        if (!file) return 'cancelled'
+      }
+      const path = file
+      try {
+        await portable.check(path, secret)
+      } catch (error) {
+        if (!(error instanceof LockedError) || secret !== undefined) throw error
+        lockedBackup = path
+        return 'locked'
+      }
+      lockedBackup = null
       stopEverything()
       await leaveCloud()
-      await inTurn(() => portable.read(file))
+      await inTurn(() => portable.read(path, secret))
       startAfresh()
-      return true
+      return 'done'
     },
     reveal: () => shell.showItemInFolder(join(folder, 'jay.db')),
     tend() {
@@ -139,12 +166,16 @@ export function createDesk({ library, portable, assets, steps, folder, getWindow
         }).catch((error: unknown) => console.error('[jay] The automatic backup failed', error))
       }
       // Lets the window open first.
-      setTimeout(work, 5000)
+      first = setTimeout(work, 5000)
       timer = setInterval(work, HOUR_MS)
     },
-    close() {
+    async close() {
+      clearTimeout(first)
       clearInterval(timer)
+      // A backup that is running finishes first.
+      await queue
       library.close()
-    }
+    },
+    closeNow: () => library.close()
   }
 }

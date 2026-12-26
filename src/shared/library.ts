@@ -111,3 +111,6 @@ export const KIND_NAMES: Record<CollectionName, { one: string; many: string }> =
   designs: { one: 'CAD design', many: 'CAD designs' },
   councils: { one: 'council', many: 'councils' }
 }
+
+/** `locked`: the backup is from another account and needs its password or recovery code. */
+export type BackupOpened = 'done' | 'cancelled' | 'locked'

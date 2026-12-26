@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   Asset,
@@ -10,9 +10,10 @@ import type {
   AssetReceipt,
   AssetUpload
 } from '@shared/assets'
+import type { Safe } from '../security/safe'
+import { SealError } from '../security/seal'
 import { parseList } from '../services/collections'
 import { isRecord } from '../services/guards'
-import { createJsonFile } from '../services/jsonFile'
 import { AssetError, checkAsset } from './check'
 import { parseAsset, parseFolders } from './parse'
 
@@ -31,8 +32,6 @@ export interface AssetStore {
   sweep: () => Promise<AssetLibrary>
   /** Takes over a model from a backup, with its details. False when it is here already. */
   adopt: (asset: Asset, files: AssetFile[]) => Promise<boolean>
-  /** Where the model's original file is on this computer. */
-  locate: (id: string) => string
 }
 
 type Draft = Omit<Asset, 'stats' | 'preview'>
@@ -40,9 +39,9 @@ type Draft = Omit<Asset, 'stats' | 'preview'>
 const urlOf = (png: Uint8Array): string => `data:image/png;base64,${Buffer.from(png).toString('base64')}`
 const hashOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
-/** `assets/<id>/original` holds the files exactly as they came. JAY only ever reads them again. */
-export async function createAssetStore(folder: string, isNeeded: (id: string) => boolean = () => false): Promise<AssetStore> {
-  const index = createJsonFile(join(folder, 'index.json'))
+/** `assets/<id>/original` holds the files exactly as they came, sealed. JAY only ever reads them again. */
+export async function createAssetStore(folder: string, safe: Safe, isNeeded: (id: string) => boolean = () => false): Promise<AssetStore> {
+  const index = safe.json(join(folder, 'index.json'))
   const saved = await index.read()
   const record = isRecord(saved) ? saved : {}
   let assets = parseList(record['assets'], parseAsset)
@@ -77,7 +76,7 @@ export async function createAssetStore(folder: string, isNeeded: (id: string) =>
       for (const { path, bytes } of files) {
         const file = fileOf(id, path)
         await mkdir(dirname(file), { recursive: true })
-        await writeFile(file, bytes, { flag: 'wx' })
+        await safe.write(file, bytes, { fresh: true })
         await chmod(file, 0o444)
       }
     } catch (error) {
@@ -147,8 +146,8 @@ export async function createAssetStore(folder: string, isNeeded: (id: string) =>
       const { files } = find(id)
       return Promise.all(
         files.map(async ({ path, sha256 }) => {
-          const bytes = await readFile(fileOf(id, path)).catch(() => {
-            throw new AssetError(`The file ${path} of this model is gone from JAY’s library.`)
+          const bytes = await safe.read(fileOf(id, path)).catch((error: unknown) => {
+            throw new AssetError(error instanceof SealError ? `The file ${path} of this model was changed or damaged. Import it again.` : `The file ${path} of this model is gone from JAY’s library.`)
           })
           if (hashOf(bytes) !== sha256) {
             throw new AssetError(`The file ${path} of this model was changed or damaged. Import it again.`)
@@ -189,11 +188,6 @@ export async function createAssetStore(folder: string, isNeeded: (id: string) =>
       if (asset.folder && !folders.includes(asset.folder)) folders = [...folders, asset.folder]
       await save()
       return true
-    },
-
-    locate: (id) => {
-      const [model] = find(id).files
-      return fileOf(id, model?.path ?? '')
     }
   }
 }

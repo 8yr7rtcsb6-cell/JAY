@@ -70,7 +70,7 @@ const api: JayApi = {
     goBackTo: (name) => ipcRenderer.invoke(IPC.backupRestore, name),
     removeBackup: (name) => ipcRenderer.invoke(IPC.backupRemove, name),
     saveBackup: () => ipcRenderer.invoke(IPC.backupSave),
-    openBackup: () => ipcRenderer.invoke(IPC.backupOpen),
+    openBackup: (secret) => ipcRenderer.invoke(IPC.backupOpen, secret),
     reveal: () => ipcRenderer.invoke(IPC.libraryReveal)
   },
   assets: {
@@ -81,7 +81,7 @@ const api: JayApi = {
     change: (change) => ipcRenderer.invoke(IPC.assetsChange, change),
     setFolders: (folders) => ipcRenderer.invoke(IPC.assetsFolders, folders),
     remove: (id) => ipcRenderer.invoke(IPC.assetsRemove, id),
-    reveal: (id) => ipcRenderer.invoke(IPC.assetsReveal, id)
+    saveOriginal: (id) => ipcRenderer.invoke(IPC.assetsSave, id)
   },
   tools: {
     status: (fresh) => ipcRenderer.invoke(IPC.toolsStatus, fresh === true),
@@ -156,9 +156,34 @@ const api: JayApi = {
     logins: () => ipcRenderer.invoke(IPC.accountLogins),
     signIn: (credentials) => ipcRenderer.invoke(IPC.accountSignIn, credentials),
     signInWith: (login) => ipcRenderer.invoke(IPC.accountSignInWith, login),
+    forgot: (email) => ipcRenderer.invoke(IPC.accountForgot, email),
+    setPassword: (password) => ipcRenderer.invoke(IPC.accountPassword, password),
+    signOutEverywhere: () => ipcRenderer.invoke(IPC.accountSignOutAll),
     cancel: () => ipcRenderer.invoke(IPC.accountCancel),
     signOut: () => ipcRenderer.invoke(IPC.accountSignOut),
     choose: (choice) => ipcRenderer.invoke(IPC.accountChoose, choice)
+  },
+  auth: {
+    state: () => ipcRenderer.invoke(IPC.authState),
+    register: (entrance) => ipcRenderer.invoke(IPC.authRegister, entrance),
+    signIn: (entrance) => ipcRenderer.invoke(IPC.authSignIn, entrance),
+    recover: (recovery) => ipcRenderer.invoke(IPC.authRecover, recovery),
+    signOut: () => ipcRenderer.invoke(IPC.authSignOut),
+    onEnding: (listener) => subscribe(IPC.authEnding, listener),
+    flushed: () => ipcRenderer.invoke(IPC.authFlushed),
+    changePassword: (change) => ipcRenderer.invoke(IPC.authPassword, change),
+    renewCode: (password) => ipcRenderer.invoke(IPC.authCode, password),
+    prove: (code) => ipcRenderer.invoke(IPC.authProve, code),
+    activity: () => ipcRenderer.invoke(IPC.authActivity),
+    deleteAccount: (password) => ipcRenderer.invoke(IPC.authDelete, password)
+  },
+  security: {
+    overview: () => ipcRenderer.invoke(IPC.securityOverview),
+    setRole: (change) => ipcRenderer.invoke(IPC.securityRole, change),
+    removeAccount: (removal) => ipcRenderer.invoke(IPC.securityRemove, removal),
+    allowAgain: (id) => ipcRenderer.invoke(IPC.securityAllow, id),
+    setPolicy: (change) => ipcRenderer.invoke(IPC.securityPolicy, change),
+    see: () => ipcRenderer.invoke(IPC.securitySee)
   },
   plan: { access: () => ipcRenderer.invoke(IPC.planAccess) },
   telemetry: { read: () => ipcRenderer.invoke(IPC.telemetryRead) },

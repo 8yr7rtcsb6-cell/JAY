@@ -1,7 +1,7 @@
 import { CLOUD_PROVIDERS, type CloudProviderId } from '@shared/providers'
 import type { CloudCaps, ModelPrice } from '@shared/types'
 import { isRecord } from '../services/guards'
-import { createJsonFile } from '../services/jsonFile'
+import type { JsonFile } from '../services/jsonFile'
 import type { ListedModel, Rates } from './types'
 
 /** Where a new connection starts. People can change or remove it. */
@@ -86,8 +86,7 @@ function parseProvider(value: unknown): ProviderConfig {
 }
 
 /** Everything about connections except the keys, which live in the vault. */
-export async function createCloudConfig(path: string): Promise<CloudConfigStore> {
-  const file = createJsonFile(path)
+export async function createCloudConfig(file: JsonFile): Promise<CloudConfigStore> {
   const saved = await file.read()
   const root = isRecord(saved) ? saved : {}
   const caps = isRecord(root['caps']) ? root['caps'] : {}

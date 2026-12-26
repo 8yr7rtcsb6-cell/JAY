@@ -1,9 +1,11 @@
-import { chmod, copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { backup, type DatabaseSync } from 'node:sqlite'
 import type { Backup, BackupKind, ItemRef } from '@shared/library'
+import type { Safe } from '../security/safe'
+import { isSealed, SealError, type Seal } from '../security/seal'
 import { isRecord } from '../services/guards'
-import { DamagedError, LibraryError, openDatabase, together } from './database'
+import { belongsTo, DamagedError, LibraryError, openDatabase, resealDatabase, SEALED, together, versionOf } from './database'
 import { OLD_FOLDER } from './oldFiles'
 import { oldBackups } from './versions'
 
@@ -16,8 +18,8 @@ export interface Backups {
   list: () => Promise<Backup[]>
   make: (db: DatabaseSync, kind: BackupKind) => Promise<void>
   copy: (db: DatabaseSync, target: string) => Promise<void>
-  /** Copies a file from anywhere and makes sure it is a sound JAY database. */
-  bring: (source: string, target: string) => Promise<void>
+  /** Copies a file from anywhere and makes sure it is a sound JAY database. `own` is the key it was made with, when that isn't this account's. */
+  bring: (source: string, target: string, own?: Seal) => Promise<void>
   copyOut: (name: string, target: string) => Promise<void>
   path: (name: string) => string
   newestSound: () => Promise<Backup | null>
@@ -31,7 +33,8 @@ export interface Backups {
   tend: (db: () => Promise<void>) => Promise<void>
 }
 
-export async function createBackups(library: string, now: () => number): Promise<Backups> {
+export async function createBackups(library: string, safe: Safe, now: () => number): Promise<Backups> {
+  const { seal } = safe
   const folder = join(library, 'backups')
   const oldFolder = join(library, OLD_FOLDER)
   await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -71,7 +74,7 @@ export async function createBackups(library: string, now: () => number): Promise
       await backup(db, draft)
       await chmod(draft, 0o600)
       // Opening it is the test: a backup that can't be read is none.
-      const copied = openDatabase(draft, { single: true })
+      const copied = openDatabase(draft, seal, { single: true })
       try {
         copied.exec("UPDATE marks SET value = 'no' WHERE name = 'open'")
         if (Object.values(copied.prepare('PRAGMA integrity_check(1)').get() ?? {})[0] !== 'ok') throw new DamagedError('The backup failed its check')
@@ -92,21 +95,52 @@ export async function createBackups(library: string, now: () => number): Promise
     await copy(db, join(folder, `${at}-${kind}.db`))
   }
 
-  const bring: Backups['bring'] = async (source, target) => {
+  const bring: Backups['bring'] = async (source, target, own) => {
     await copyFile(source, target)
     await chmod(target, 0o600)
     try {
-      const db = openDatabase(target, { single: true })
+      const db = openDatabase(target, seal, { single: true })
+      if (own) resealDatabase(db, own, seal)
       const sound = Object.values(db.prepare('PRAGMA integrity_check(1)').get() ?? {})[0] === 'ok'
       const isLibrary = db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name IN ('items', 'versions', 'marks')").get()?.['n'] === 3
+      const isOurs = isLibrary && belongsTo(db, seal)
       db.close()
       if (!sound || !isLibrary) throw new DamagedError('The backup is damaged')
+      if (!isOurs) throw new LibraryError('This file belongs to another account. Open a full backup from that account instead.')
     } catch (error) {
       await rm(target, { force: true })
-      if (error instanceof DamagedError) throw new LibraryError('This file is damaged or isn’t a JAY backup. Nothing was changed.')
+      if (error instanceof DamagedError || error instanceof SealError) throw new LibraryError('This file is damaged or isn’t a JAY backup. Nothing was changed.')
       throw error
     }
   }
+
+  /** Backups from before there were accounts are readable. Looks at the first bytes only, so it costs nothing later. */
+  const sealOld = async (): Promise<void> => {
+    for (const { name, kind } of await list()) {
+      if (kind === 'old') continue
+      const path = pathOf(name)
+      if (kind !== 'damaged') {
+        if ((await versionOf(path)) >= SEALED) continue
+        try {
+          openDatabase(path, seal, { single: true }).close()
+          continue
+        } catch (error) {
+          if (!(error instanceof DamagedError || error instanceof LibraryError)) throw error
+        }
+      }
+      // Its rows can't be sealed one by one, so the whole file is, with its journal.
+      for (const end of ['', '-wal', '-shm', '-journal']) {
+        const content = await readFile(`${path}${end}`).catch(() => null)
+        if (!content || isSealed(content)) continue
+        const lands = kind === 'damaged' ? path : path.replace(`-${kind}.db`, '-damaged.db')
+        await safe.write(`${path}${end}.part`, content, { lands: `${lands}${end}` })
+        await flush(`${path}${end}.part`)
+        await rename(`${path}${end}.part`, `${lands}${end}`)
+        if (lands !== path) await rm(`${path}${end}`, { force: true })
+      }
+    }
+  }
+  await sealOld()
 
   return {
     list,
@@ -120,7 +154,7 @@ export async function createBackups(library: string, now: () => number): Promise
       for (const entry of await list()) {
         if (entry.kind === 'damaged' || entry.kind === 'old') continue
         try {
-          openDatabase(pathOf(entry.name), { single: true, readOnly: true }).close()
+          openDatabase(pathOf(entry.name), seal, { single: true, readOnly: true }).close()
           return entry
         } catch {
           console.warn(`[jay] The backup ${entry.name} can’t be read, trying an older one`)
@@ -143,16 +177,15 @@ export async function createBackups(library: string, now: () => number): Promise
           for (const file of await readdir(oldFolder)) if (file.endsWith('.damaged')) await rm(join(oldFolder, file), { force: true })
           for (const collection of new Set(items.map((item) => item.kind))) {
             const path = join(oldFolder, `${collection}.json`)
-            const text = await readFile(path, 'utf8').catch(() => null)
-            if (text === null) continue
-            const saved: unknown = JSON.parse(text)
+            const saved = await safe.json(path).read()
+            if (saved === null) continue
             const gone = new Set(items.filter((item) => item.kind === collection).map(({ id }) => id))
-            if (Array.isArray(saved)) await writeFile(path, JSON.stringify(saved.filter((entry) => !isRecord(entry) || !gone.has(String(entry['id'])))))
+            if (Array.isArray(saved)) await safe.json(path).write(saved.filter((entry) => !isRecord(entry) || !gone.has(String(entry['id']))))
           }
         } else {
           let db: DatabaseSync
           try {
-            db = openDatabase(pathOf(name), { single: true })
+            db = openDatabase(pathOf(name), seal, { single: true })
           } catch (error) {
             if (!(error instanceof DamagedError)) throw error
             await remove(name)
@@ -163,7 +196,6 @@ export async function createBackups(library: string, now: () => number): Promise
               for (const item of items) {
                 const n = db.prepare('SELECT n FROM items WHERE kind = ? AND id = ?').get(item.kind, item.id)?.['n']
                 if (n === undefined || n === null) continue
-                db.prepare('DELETE FROM search WHERE rowid = ?').run(n)
                 db.prepare('DELETE FROM items WHERE n = ?').run(n)
               }
             })
