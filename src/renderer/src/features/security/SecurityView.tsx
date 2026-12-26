@@ -155,7 +155,7 @@ export function SecurityView(): React.JSX.Element {
   if (!overview) return <p role={notice ? 'alert' : undefined} className={notice ? 'text-amber' : 'text-mute'}>{notice || 'Checking…'}</p>
   const { accounts, session, events, seenUntil, checks, policy } = overview
   const alerts = events.filter(({ type, at }) => EVENTS[type][0] === 'alert' && at > seenUntil)
-  const failed = events.filter((event) => event.at > Date.now() - DAY_MS && VIEWS[2].has(event)).length
+  const failed = events.filter((event) => event.at > Date.now() - DAY_MS && event.type !== 'locked-out' && VIEWS[2].has(event)).length
   const shown = events.filter(VIEWS.find(({ id }) => id === view)?.has ?? (() => true)).slice(0, 200)
   const setPolicy = (change: Partial<Policy>): void =>
     setPending({
