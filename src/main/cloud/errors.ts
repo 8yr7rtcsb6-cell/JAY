@@ -38,8 +38,9 @@ export function httpError(name: string, status: number, detail: string, key: str
   return new ProviderError('failed', `${name} rejected the request (HTTP ${status}).${said}`)
 }
 
-export const unreachable = (name: string): ProviderError =>
-  new ProviderError('failed', `Could not reach ${name}. Check your internet connection.`)
+/** The code, such as ETIMEDOUT, tells a slow connection from a blocked one. */
+export const unreachable = (name: string, code = ''): ProviderError =>
+  new ProviderError('failed', `Could not reach ${name}. Check your internet connection and try again.${code ? ` (${code})` : ''}`)
 
 /** The connection ended before the reply did. Half an answer must never pass for a whole one. */
 export const brokenOff = (name: string): ProviderError =>

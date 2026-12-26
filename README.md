@@ -1,10 +1,10 @@
 # JAY
 
-**JAY Mark I, version 0.2.0, public beta.** A desktop AI assistant that runs on your own computer. Free, open source, and it works offline. One account opens it on all your computers, or stays on just one, as you like. You can add paid AI services with your own API keys if you like.
+**JAY Mark I, version 0.2.1, public beta.** A desktop AI assistant that runs on your own computer. Free, open source, and it works offline. One account opens it on all your computers, or stays on just one, as you like. You can add paid AI services with your own API keys if you like.
 
 It chats, listens and speaks, sees what you show it, builds in 3D with your hands or your words, designs exact parts, prepares files for 3D printers and other machines, helps with files and documents, and learns new skills.
 
-> **This is a test version.** JAY has never been connected to a physical machine, and its Windows, macOS and ARM versions have never been started. See [what is tested, and what isn't](docs/TESTING.md).
+> **This is a test version.** JAY has never been connected to a physical machine, and its Windows and ARM Linux versions have never been started, and its Mac version was only opened by one person. See [what is tested, and what isn't](docs/TESTING.md).
 
 ## Documents
 

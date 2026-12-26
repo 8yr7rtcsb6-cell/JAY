@@ -389,7 +389,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 
 ### Releases
 
-This is **JAY Mark I, version 0.2.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.2.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.

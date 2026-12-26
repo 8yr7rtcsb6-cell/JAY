@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, powerMonitor } from 'electron'
 import { chmod, mkdir } from 'node:fs/promises'
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { THEMES } from '@shared/look'
@@ -24,8 +25,12 @@ import { createUltron } from './ultron/service'
 import { createMainWindow } from './window'
 
 const TICK_MS = 5000
+/** Node gives an address a quarter of a second to answer. Slow Wi-Fi and phone hotspots need longer. */
+const CONNECT_MS = 2500
 /** What the launcher did just before this start. */
 const RECENT_MS = 60_000
+
+setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_MS)
 
 let mainWindow: BrowserWindow | null = null
 /** What belongs to whoever is signed in. */

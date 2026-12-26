@@ -22,22 +22,45 @@ interface Options {
   body?: object
 }
 
+/** Reads why `fetch` failed. `unsent` means no connection was made, so the service never saw the request. */
+function readFailure(error: unknown): { code: string; unsent: boolean } {
+  const cause: unknown = error instanceof Error ? error.cause : null
+  if (!isRecord(cause)) return { code: '', unsent: false }
+  const code = typeof cause['code'] === 'string' && /^[A-Z_]{3,40}$/.test(cause['code']) ? cause['code'] : ''
+  const unsent =
+    cause instanceof AggregateError ||
+    cause['syscall'] === 'connect' ||
+    cause['syscall'] === 'getaddrinfo' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT'
+  return { code, unsent }
+}
+
+/** Tries a second time when there was no connection. A request that was sent is never repeated, because it may cost money. */
+async function fetchTwice(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (error) {
+    if (signal.aborted || !readFailure(error).unsent) throw error
+    return fetch(url, init)
+  }
+}
+
 /** Calls a provider and turns every failure into a message without the key in it. */
 export async function request(url: string, options: Options): Promise<Response> {
   const { name, key, headers, signal, body } = options
   let response: Response
   try {
-    response = await fetch(url, {
+    response = await fetchTwice(url, {
       method: body ? 'POST' : 'GET',
       headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers,
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal,
       // A redirect could carry the key to another server.
       redirect: 'error'
-    })
-  } catch {
+    }, signal)
+  } catch (error) {
     if (signal.aborted) throw signal.reason
-    throw unreachable(name)
+    throw unreachable(name, readFailure(error).code)
   }
   if (response.ok) return response
   const text = await response.text().catch(() => '')

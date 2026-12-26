@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.2.0, public beta.
+JAY Mark I, version 0.2.1, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
