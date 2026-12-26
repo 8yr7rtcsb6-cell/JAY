@@ -58,6 +58,33 @@ const STEPS = [
 ]
 export const SEALED = 3
 
+/** What a full backup has on top. */
+export const EXTRA_TABLES = [
+  'CREATE TABLE key (data TEXT NOT NULL) STRICT',
+  'CREATE TABLE files (owner TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (owner, name)) STRICT',
+  'CREATE TABLE models (id TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT'
+]
+
+/**
+ * A database can carry triggers and views, which would run inside the library once it is opened.
+ * JAY has none, so a file from outside may contain exactly what its version of JAY makes.
+ */
+function checkShape(db: DatabaseSync, version: number): void {
+  const model = new DatabaseSync(':memory:')
+  try {
+    for (const step of STEPS.slice(0, version)) model.exec(step)
+    const objects = (of: DatabaseSync): string[] => of.prepare('SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE sql IS NOT NULL').all().map((row) => JSON.stringify([row['type'], row['name'], row['tbl_name'], row['sql']]))
+    const known = new Set(objects(model))
+    for (const sql of EXTRA_TABLES) {
+      const name = sql.split(' ')[2]
+      known.add(JSON.stringify(['table', name, name, sql]))
+    }
+    if (objects(db).some((object) => !known.has(object))) throw new DamagedError('The file has parts that JAY didn’t make')
+  } finally {
+    model.close()
+  }
+}
+
 /** Read from the file's first bytes, without opening it. Zero when it isn't a database. */
 export async function versionOf(file: string): Promise<number> {
   const handle = await open(file, 'r')
@@ -194,6 +221,7 @@ export function openDatabase(file: string, seal: Seal, { single = false, readOnl
       // Finds torn pages and broken structure. Takes milliseconds for a normal library.
       const check = db.prepare('PRAGMA quick_check(1)').get()
       if (Object.values(check ?? {})[0] !== 'ok') throw new DamagedError('The database failed its check')
+      if (single) checkShape(db, version)
       if (readOnly) return db
       // A save counts only once it is on the disk, so a power cut can't take it back.
       db.exec(`PRAGMA journal_mode = ${single ? 'DELETE' : 'WAL'}; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;`)

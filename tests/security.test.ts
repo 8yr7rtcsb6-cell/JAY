@@ -335,6 +335,14 @@ describe('guessing', () => {
     verify.mockRestore()
   })
 
+  it('isn’t reset by trying hundreds of other emails in between', async () => {
+    const { auth } = await start()
+    await auth.register(ADA)
+    await auth.signOut()
+    for (let turn = 0; turn < 5; turn++) await expect(auth.signIn({ ...ADA, password: `wrong ${turn}` })).rejects.toThrow()
+    for (let turn = 0; turn < 230; turn++) await expect(auth.signIn({ email: `nobody${turn}@example.com`, password: 'wrong' })).rejects.toThrow()
+    await expect(auth.signIn(ADA)).rejects.toThrow('Too many wrong tries')
+  })
   it('can’t find out which emails have an account', async () => {
     const { auth } = await two()
     const pretend = vi.spyOn(keys, 'pretend')
@@ -383,12 +391,37 @@ describe('sessions', () => {
   it('end after a day in any case', async () => {
     const { auth } = await start()
     await auth.register(ADA)
-    clock += SESSION_HOURS * HOUR - 1
+    for (let minutes = 0; minutes < SESSION_HOURS * 60 - 1; minutes++) {
+      clock += HOUR / 60
+      await auth.tick(0)
+    }
+    clock += HOUR / 60 - 1
     await auth.tick(0)
     expect((await auth.state()).me).not.toBeNull()
     clock += 1
     await auth.tick(0)
     expect((await auth.state()).me).toBeNull()
+  })
+  it('end when the computer slept too long, though waking it counts as somebody being there', async () => {
+    const { auth } = await start()
+    await auth.register(ADA)
+    clock += 29 * 60_000
+    await auth.tick(0)
+    expect((await auth.state()).me).not.toBeNull()
+    clock += 31 * 60_000
+    await auth.tick(0)
+    expect((await auth.state()).me).toBeNull()
+  })
+  it('that ran out during the last question delete nothing', async () => {
+    const bench = await start()
+    await bench.auth.register(ADA)
+    bench.approve.mockImplementation(async () => {
+      await bench.auth.signOut()
+      return true
+    })
+    await expect(bench.auth.deleteMine(PASSWORD)).rejects.toThrow('nothing was deleted')
+    expect(types(bench)).not.toContain('removed')
+    expect((await bench.auth.signIn(ADA)).me).not.toBeNull()
   })
   it('don’t survive JAY, and nothing private answers without one', async () => {
     await (await start()).auth.register(ADA)
@@ -478,6 +511,41 @@ describe('administrators', () => {
     await auth.signOut()
     await expect(auth.signIn({ email: ADA.email, password: OTHER })).rejects.toThrow('no longer opens it')
     expect((await auth.state()).me).toBeNull()
+  })
+  it('lose the role when somebody swaps their password and key in the file', async () => {
+    const bench = await start()
+    await bench.auth.register(ADA)
+    await bench.auth.signOut()
+    await bench.auth.register(BOB)
+    await bench.auth.signOut()
+    const read = async (id: string) => JSON.parse(await readFile(join(root, 'accounts', id, 'account.json'), 'utf8')) as Record<string, unknown>
+    const ids = await readdir(join(root, 'accounts'))
+    const all = await Promise.all(ids.map(read))
+    const ada = all.find(({ role }) => role === 'admin')
+    const bob = all.find(({ role }) => role === 'user')
+    const swapped = JSON.stringify({ ...ada, hash: bob?.['hash'], locks: bob?.['locks'] })
+    for (const path of [join(root, 'accounts', String(ada?.['id']), 'account.json'), join(root, 'security', 'accounts', `${String(ada?.['id'])}.json`)]) await writeFile(path, swapped)
+    const again = await start()
+    expect(types(again)).toContain('altered')
+    await expect(again.auth.signIn({ ...ADA, password: BOB.password })).rejects.toThrow()
+    await expect(again.auth.overview()).rejects.toThrow()
+  })
+  it('stay administrators when their file has the stamp of the first version, once', async () => {
+    const bench = await start()
+    await bench.auth.register(ADA)
+    const device = createJsonFile(join(root, 'security', 'device.json'))
+    const { seal } = await openDevice(device, NO_STORE, false)
+    const [id = ''] = await readdir(join(root, 'accounts'))
+    const paths = [join(root, 'accounts', id, 'account.json'), join(root, 'security', 'accounts', `${id}.json`)]
+    const account = JSON.parse(await readFile(paths[0] ?? '', 'utf8')) as Record<string, unknown>
+    const old = JSON.stringify({ ...account, stamp: seal.print(['account', id, 'admin', account['tag'], ''].join('|')) })
+    for (const path of paths) await writeFile(path, old)
+    const state = join(root, 'security', 'state.json')
+    await writeFile(state, JSON.stringify({ policy: { registration: true, idleMinutes: 30, stamp: seal.print('policy|true|30') }, tries: {} }))
+    expect((await (await start()).auth.signIn(ADA)).me).toMatchObject({ role: 'admin', mustProve: false })
+    // Afterwards such a stamp is worth nothing.
+    for (const path of paths) await writeFile(path, old)
+    expect((await (await start()).auth.signIn(ADA)).me).toMatchObject({ role: 'user' })
   })
   it('need their password again, change roles, and can’t change their own', async () => {
     const bench = await two()
@@ -569,6 +637,17 @@ describe('the computer’s own key', () => {
     expect(secure.seal.print('x')).toBe(print)
     expect(await file.read()).toMatchObject({ in: 'system' })
     expect(await openDevice(file, store('another'), false)).toMatchObject({ lost: true })
+  })
+  it('isn’t replaced because the credential store was locked for a moment', async () => {
+    const file = createJsonFile(join(root, 'security', 'device.json'))
+    const print = (await openDevice(file, store('this computer'), true)).seal.print('x')
+    let isLocked = true
+    const cipher = { ...store('this computer'), open: async (sealed: Buffer) => { if (isLocked) throw new Error('locked'); return store('this computer').open(sealed) } }
+    const retry = vi.fn(async () => { isLocked = retry.mock.calls.length < 2; return true })
+    const device = await openDevice(file, cipher, false, retry)
+    expect(retry).toHaveBeenCalledTimes(2)
+    expect(device.lost).toBe(false)
+    expect(device.seal.print('x')).toBe(print)
   })
 })
 

@@ -35,7 +35,7 @@ function openExternally(url: string): void {
 /** Whether a message or a request for the camera comes from JAY's own page. */
 export function isOwnPage(url: string): boolean {
   const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devServerUrl && !app.isPackaged) return url.startsWith(devServerUrl)
+  if (devServerUrl && !app.isPackaged) return URL.canParse(url) && new URL(url).origin === new URL(devServerUrl).origin
   return url.split(/[?#]/)[0] === PAGE
 }
 

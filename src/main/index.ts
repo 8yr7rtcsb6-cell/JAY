@@ -59,6 +59,17 @@ function summon(): void {
   mainWindow.focus()
 }
 
+/** Before the window exists, so the dialog stands alone. */
+async function retryKey(): Promise<boolean> {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', title: 'JAY', message: 'JAY can’t get its key from this computer’s credential store',
+    detail: 'The store may be locked or still starting. Unlock it, then try again.\n\nGoing on makes a new key. Everyone keeps their work and password, but the security log starts again and the administrator has to enter their recovery code.',
+    buttons: ['Try again', 'Quit', 'Make a new key'], defaultId: 0, cancelId: 1, noLink: true
+  })
+  if (response === 1) app.exit(0)
+  return response !== 2
+}
+
 async function start(): Promise<void> {
   await app.whenReady()
 
@@ -70,7 +81,7 @@ async function start(): Promise<void> {
   const cipher = createSystemCipher()
   const keys = createKeys()
   const isNew = !(await hasAccounts(dataFolder))
-  const device = await openDevice(createJsonFile(security('device.json')), cipher, isNew)
+  const device = await openDevice(createJsonFile(security('device.json')), cipher, isNew, retryKey)
   const log = await createSecurityLog(
     createJsonFile(security('log.json'), { close: (text) => device.seal.close(Buffer.from(text, 'utf8'), 'log'), open: (content) => device.seal.open(content, 'log').toString('utf8') }),
     Date.now, isNew
@@ -119,9 +130,9 @@ async function start(): Promise<void> {
   registerWindow(always.handle)
   registerAuth(always.handle, auth, () => flushed())
   openWindow()
-  setInterval(() => {
-    auth.tick(powerMonitor.getSystemIdleTime()).catch((error: unknown) => console.error('[jay] Signing out failed', error))
-  }, TICK_MS)
+  const tick = (): void => void auth.tick(powerMonitor.getSystemIdleTime()).catch((error: unknown) => console.error('[jay] Signing out failed', error))
+  setInterval(tick, TICK_MS)
+  powerMonitor.on('resume', tick)
 
   app.on('activate', summon)
   app.on('second-instance', summon)

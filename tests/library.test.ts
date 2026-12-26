@@ -458,6 +458,22 @@ describe('backups', () => {
     expect(two.library.load().library.designs[0]?.parts[0]?.features).toMatchObject([{ do: 'body', source }])
     expect(await two.steps.files(source)).toHaveLength(3)
 
+    // Whatever a file from outside brings along to run inside the library, it isn't opened.
+    for (const [index, extra] of [
+      "CREATE TRIGGER keep AFTER DELETE ON items BEGIN INSERT INTO marks VALUES ('evil', 'yes'); END",
+      'CREATE VIEW peek AS SELECT data FROM items',
+      'CREATE TABLE more (a TEXT)',
+      "DROP TABLE models; CREATE TABLE models (id TEXT PRIMARY KEY, data TEXT NOT NULL DEFAULT 'evil') STRICT"
+    ].entries()) {
+      const crafted = join(folder, `crafted-${index}.jaybackup`)
+      await copyFile(file, crafted)
+      const inside = new DatabaseSync(crafted)
+      inside.exec(extra)
+      inside.close()
+      await expect(two.portable.read(crafted, 'password of one'), extra).rejects.toThrow('damaged or isn’t a JAY backup')
+    }
+    expect(two.library.load().library).toMatchObject({ projects: [{ name: 'Bracket' }] })
+
     const db = new DatabaseSync(file)
     db.exec("UPDATE files SET data = x'00' WHERE name = 'part.stl'")
     db.close()

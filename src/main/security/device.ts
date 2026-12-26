@@ -16,8 +16,8 @@ export interface Device {
   lost: boolean
 }
 
-export async function openDevice(file: JsonFile, cipher: Cipher, isNew: boolean): Promise<Device> {
-  const inSystem = await cipher.isSecure()
+/** `retry` asks the user when the credential store doesn't give the key back. It may only be locked, and a new key can't be undone. */
+export async function openDevice(file: JsonFile, cipher: Cipher, isNew: boolean, retry: () => Promise<boolean> = async () => false): Promise<Device> {
   const saved = await file.read()
   const read = async (): Promise<Buffer | null> => {
     if (!isRecord(saved) || typeof saved['key'] !== 'string') return null
@@ -28,7 +28,9 @@ export async function openDevice(file: JsonFile, cipher: Cipher, isNew: boolean)
       return null
     }
   }
-  const known = await read()
+  let known = await read()
+  while (!known && isRecord(saved) && saved['in'] === 'system' && (await retry())) known = await read()
+  const inSystem = await cipher.isSecure()
   const key = known ?? newKey()
   // Also moves it into the credential store once there is one.
   if (!known || (inSystem && isRecord(saved) && saved['in'] !== 'system')) {

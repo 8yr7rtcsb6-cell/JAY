@@ -103,6 +103,8 @@ const WRONG = 'That email and password don’t match an account on this computer
 
 export function createAuth({ root, registry, device, log, keys, now, open, flush, startAfresh, approve, checks }: Dependencies): Auth {
   let session: Session | null = null
+  /** When `tick` last ran. It doesn't while the computer sleeps. */
+  let lastTick = now()
   /** One at a time, so nobody can try many passwords at once. */
   let queue: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
@@ -156,7 +158,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
     if (before.until > now()) throw new AuthError(`Too many wrong tries. Wait ${waitText(before.until - now())}, then try again.`)
     const count = (now() - before.at > FORGIVEN_MS ? 0 : before.count) + 1
     const pause = count < FREE_TRIES ? 0 : Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (count - FREE_TRIES))
-    await registry.setTries(counter, { count, until: pause ? now() + pause : 0, at: now() })
+    await registry.setTries(counter, { count, until: pause ? now() + pause : 0, at: now(), known: account !== null })
     const value = await check()
     if (value !== null) {
       await registry.setTries(counter, null)
@@ -321,7 +323,11 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
     signOut: () => inTurn(() => end('signed-out', false)),
     tick: async (idleSeconds) => {
       const over = session
-      if (!over || (idleSeconds < registry.policy().idleMinutes * 60 && now() < over.until)) return
+      const allowed = registry.policy().idleMinutes * 60
+      // The key that wakes a computer also sets its idle time back to nothing, so the gap counts too.
+      const asleep = over ? (now() - Math.max(lastTick, over.since)) / 1000 : 0
+      lastTick = now()
+      if (!over || (idleSeconds < allowed && asleep < allowed && now() < over.until)) return
       await inTurn(async () => {
         if (session === over) await end('expired', true)
       })
@@ -363,7 +369,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
       return log.all().filter((event) => event.account === account.id).map((event) => ({ ...event, email, byEmail: null }))
     },
     deleteMine: async (password) => {
-      const { account } = mine()
+      const { account, session: own } = mine()
       const isLast = registry.all().length === 1
       if (!isLast && admins().length === 1 && admins()[0]?.id === account.id) throw new AuthError('You are the only administrator. Make someone else one first.')
       await inTurn(() => confirm(account, password))
@@ -374,6 +380,8 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
       })
       if (!sure) return false
       return inTurn(async () => {
+        // The session can run out while the question is open.
+        if (session !== own) throw new AuthError('You were signed out, so nothing was deleted. Sign in and try again.')
         await end('signed-out', false, () => registry.remove(account.id))
         log.add('removed', { account: account.id })
         return true
@@ -397,6 +405,8 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
         if (id === by.id) throw new AuthError('Another administrator has to change your role.')
         const account = registry.get(id)
         if (!account) throw new AuthError('This account isn’t there any more.')
+        // Making it an administrator would also vouch for whatever was changed in its file.
+        if (role === 'admin' && registry.isAltered(account)) throw new AuthError('This account’s file was changed outside JAY. They have to sign in once before you can make them an administrator.')
         await confirm(by, password)
         await registry.change(id, { role })
         log.add('role-changed', { account: id, by: by.id, detail: role === 'admin' ? 'Now an administrator' : 'Now a user' })
@@ -411,7 +421,7 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
       await inTurn(() => confirm(by, password))
       const sure = await approve({ title: `Delete ${email} and everything in it?`, detail: 'Their conversations, projects, designs, settings, API keys and backups on this computer go for good. Nobody can bring them back.', yes: 'Delete the account' })
       return inTurn(async () => {
-        admin(EVENTS['removed'][1])
+        if (admin(EVENTS['removed'][1]).id !== by.id) throw new AuthError('Someone else signed in, so nothing was deleted.')
         if (sure) {
           await registry.remove(id)
           log.add('removed', { account: id, by: by.id, detail: email })

@@ -7,7 +7,7 @@ import type { StepStore } from '../engineering/steps'
 import type { Keys, Locks } from '../security/keys'
 import { createSeal, SealError, type Seal } from '../security/seal'
 import { isRecord } from '../services/guards'
-import { LibraryError } from './database'
+import { EXTRA_TABLES, LibraryError } from './database'
 import type { LibraryStore } from './store'
 
 /**
@@ -101,7 +101,7 @@ export function createPortable({ library, assets, steps, temporary, seal, keys, 
       try {
         const db = new DatabaseSync(draft)
         try {
-          db.exec('PRAGMA journal_mode = OFF; CREATE TABLE key (data TEXT NOT NULL) STRICT; CREATE TABLE files (owner TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (owner, name)) STRICT; CREATE TABLE models (id TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT')
+          db.exec(`PRAGMA journal_mode = OFF; ${EXTRA_TABLES.join('; ')}`)
           db.prepare('INSERT INTO key VALUES (?)').run(JSON.stringify({ account: account.id, proof: seal.closeText(PROOF, PROOF), locks: account.locks() } satisfies BackupKey))
           const insert = db.prepare('INSERT INTO files VALUES (?, ?, ?, ?)')
           const add = (owner: string, name: string, bytes: Uint8Array): void => {
