@@ -37,6 +37,8 @@ interface Dependencies {
     saveFile: (name: string, bytes: Uint8Array) => Promise<boolean>
   }
   note: (type: EventType) => void
+  /** An installed skill failed. ULTRON keeps count. */
+  onFault?: (skill: { id: string; title: string }, message: string) => void
   emit: (event: SkillsEvent) => void
   now: () => number
 }
@@ -83,7 +85,7 @@ export function questionFor(card: SkillCard, lock: LockedPackage[], before: Skil
   }
 }
 
-export function createSkillsDesk({ store, inventor, npm, sandbox, send, localOnly, approve, system, note, emit, now }: Dependencies): SkillsDesk {
+export function createSkillsDesk({ store, inventor, npm, sandbox, send, localOnly, approve, system, note, onFault, emit, now }: Dependencies): SkillsDesk {
   let work: { id: string; controller: AbortController; invention: Invention } | null = null
   const files = new Map<string, CheckedFile>()
   const runs = new Set<AbortController>()
@@ -195,7 +197,10 @@ export function createSkillsDesk({ store, inventor, npm, sandbox, send, localOnl
       const { web, contacted } = createSkillWeb({ sites: card.sites, localOnly, send, signal: stop })
       const result = await sandbox({ mode: 'run', code, input: values, files: given, saved: skill && card.keeps ? await store.saved(skill.id) : null, seconds: RUN_SECONDS }, web, stop)
       if (stop.aborted) throw new SkillError('Stopped.')
-      if (!result.ok) throw new SkillError(result.error)
+      if (!result.ok) {
+        if (skill) onFault?.({ id: skill.id, title: card.title }, result.error)
+        throw new SkillError(result.error)
+      }
       if (!('text' in result)) throw new SkillError('It ended without a result.')
       const made = result.files.map(checkFile)
       if (skill) {

@@ -4,7 +4,11 @@ import { useAuth } from '@/stores/auth'
 import { useSystem } from '@/stores/system'
 import { SECTIONS } from '@/app/sections'
 import { useUi } from '@/stores/ui'
+import { openProblems, useUltron } from '@/stores/ultron'
 import { IconButton } from './IconButton'
+import { CRASHES } from '@shared/ultron'
+
+const DAY_MS = 24 * 60 * 60_000
 
 function Navigation(): React.JSX.Element {
   const section = useUi((state) => state.section)
@@ -21,7 +25,7 @@ function Navigation(): React.JSX.Element {
     if (!nav) return
     const measure = (): void => {
       const tab = nav.querySelector<HTMLElement>('[aria-current]')
-      // Security has no tab, so there is nothing to mark.
+      // Security and ULTRON have no tab, so there is nothing to mark.
       setMarker((last) => (tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : { ...last, width: 0 }))
     }
     measure()
@@ -44,7 +48,7 @@ function Navigation(): React.JSX.Element {
           aria-current={id === section ? 'page' : undefined}
           title={withKeys(label, `go:${id}`)}
           onClick={() => go(id)}
-          className="relative h-12 px-[6px] text-[14px] whitespace-nowrap text-mute min-[1240px]:px-2 min-[1480px]:px-3 min-[1480px]:text-base transition-colors hover:text-ink aria-[current]:text-cyan"
+          className="relative h-12 px-[4.5px] text-[14px] whitespace-nowrap text-mute min-[1240px]:px-2 min-[1480px]:px-3 min-[1480px]:text-base transition-colors hover:text-ink aria-[current]:text-cyan"
         >
           {label}
         </button>
@@ -74,6 +78,7 @@ export function TitleBar(): React.JSX.Element {
   const section = useUi((state) => state.section)
   const signOut = useAuth((state) => state.signOut)
   const email = useAuth((state) => state.state?.me?.email ?? '')
+  const isBroken = useUltron(({ state }) => state !== null && openProblems(state.problems).some(({ id, kind, last }) => CRASHES.includes(kind) && Date.now() - last < DAY_MS && !state.repairs.some((repair) => repair.problem === id && repair.state === 'watching')))
   const isAdmin = useAuth((state) => state.state?.me?.role === 'admin')
 
   return (
@@ -89,6 +94,12 @@ export function TitleBar(): React.JSX.Element {
         {saveFailed && 'Changes not saved'}
       </p>
       <div className="ml-auto flex shrink-0">
+        {isAdmin && ready && (
+          <span className="relative">
+            <IconButton icon="pulse" label={isBroken ? 'ULTRON, something broke' : 'ULTRON'} pressed={section === 'ultron'} onClick={() => useUi.getState().go('ultron')} />
+            {isBroken && <span aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-amber" />}
+          </span>
+        )}
         {isAdmin && ready && <IconButton icon="shield" label="Security" pressed={section === 'security'} onClick={() => useUi.getState().go('security')} />}
         <IconButton icon="lock" label={`Sign out ${email}`} onClick={() => void signOut()} />
         <WindowButtons />

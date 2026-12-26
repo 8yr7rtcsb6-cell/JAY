@@ -5,6 +5,7 @@ import { openItem } from '@/lib/openItem'
 import { refreshPictures } from '@/lib/pictures'
 import { formatWhen } from '@/lib/time'
 import { useCad } from '@/stores/cad'
+import { useChat } from '@/stores/chat'
 import { useFiling } from '@/stores/filing'
 import { useProjects } from '@/stores/projects'
 import { useUi } from '@/stores/ui'
@@ -61,9 +62,14 @@ export function ProjectsView(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   useEffect(() => void refreshPictures(), [])
 
+  const conversations = useChat((state) => state.conversations)
+
   const works = worksFrom(projects, designs)
+  /** Conversations somebody filed here, such as reports from ULTRON. */
+  const filed = conversations.filter(({ id }) => filing[id] !== undefined)
   const selected = works.find(({ id }) => id === selectedId)
   const wanted = search.trim().toLowerCase()
+  const notes = filed.filter(({ id, title }) => (folder === null || filing[id] === folder) && title.toLowerCase().includes(wanted))
   const shown = works.filter(({ id, name }) => (folder === null || filing[id] === folder) && name.toLowerCase().includes(wanted)).toSorted(ORDERS[order].compare)
 
   const start = (): void => {
@@ -95,8 +101,8 @@ export function ProjectsView(): React.JSX.Element {
               ))}
             </select>
           </div>
-          <FolderTabs works={works} current={folder} onPick={setFolder} />
-          {shown.length === 0 ? (
+          <FolderTabs works={works} others={filed.map(({ id }) => id)} current={folder} onPick={setFolder} />
+          {shown.length === 0 && notes.length > 0 ? null : shown.length === 0 ? (
             <p className="py-8 text-center text-mute">{wanted ? 'Nothing matches your search.' : 'This folder is empty. Drag projects onto its name.'}</p>
           ) : (
             <ul aria-label="Projects" className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
@@ -104,6 +110,21 @@ export function ProjectsView(): React.JSX.Element {
                 <Card key={work.id} work={work} selected={work.id === selectedId} isOpen={work.id === openProject} onSelect={() => setSelectedId(work.id === selectedId ? null : work.id)} />
               ))}
             </ul>
+          )}
+          {notes.length > 0 && (
+            <section>
+              <h3 className="mb-1 font-medium">Reports and conversations</h3>
+              <ul className="divide-y divide-line border-y border-line">
+                {notes.map(({ id, title, updatedAt }) => (
+                  <li key={id}>
+                    <button type="button" onClick={() => openItem({ kind: 'conversations', id })} className="flex w-full items-baseline gap-4 py-2 text-left transition hover:text-cyan">
+                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                      <span className="shrink-0 text-sm text-mute">{formatWhen(updatedAt)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
         {selected && <WorkDetails key={selected.id} work={selected} onClose={() => setSelectedId(null)} />}

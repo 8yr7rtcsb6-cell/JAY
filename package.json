@@ -5,7 +5,7 @@
   "description": "JAY, a local-first desktop AI assistant",
   "private": true,
   "license": "MIT",
-  "main": "./out/main/index.js",
+  "main": "./launcher/index.cjs",
   "engines": {
     "node": ">=22.13.0"
   },

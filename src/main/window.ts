@@ -44,9 +44,11 @@ interface Options {
   mayUse: MediaRule
   /** Something tried to take the window elsewhere. */
   onBlocked: (address: string) => void
+  /** ULTRON only wants to know whether it comes up. */
+  hidden?: boolean
 }
 
-export function createMainWindow({ background, mayUse, onBlocked }: Options): BrowserWindow {
+export function createMainWindow({ background, mayUse, onBlocked, hidden = false }: Options): BrowserWindow {
   const isMac = process.platform === 'darwin'
   const window = new BrowserWindow({
     width: 1440,
@@ -107,7 +109,7 @@ export function createMainWindow({ background, mayUse, onBlocked }: Options): Br
     ALLOWED_PERMISSIONS.has(permission)
   )
 
-  window.once('ready-to-show', () => window.show())
+  if (!hidden) window.once('ready-to-show', () => window.show())
 
   if (devServerUrl) void window.loadURL(devServerUrl)
   else void window.loadURL(PAGE)

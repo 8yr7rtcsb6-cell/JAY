@@ -1,7 +1,7 @@
 import { Page } from '@/components/Page'
 import { useSkills } from '@/stores/skills'
 import { Library } from './Library'
-import { SubTabs } from './SubTabs'
+import { SubTabs } from '@/components/SubTabs'
 import { Workspace } from './Workspace'
 
 const TABS = [{ id: 'invent', label: 'Invent' }, { id: 'library', label: 'Library' }] as const

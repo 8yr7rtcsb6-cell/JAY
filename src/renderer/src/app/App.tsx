@@ -43,6 +43,9 @@ import { ComputerView } from '@/features/computer/ComputerView'
 import { useComputer } from '@/stores/computer'
 import { SkillsView } from '@/features/skills/SkillsView'
 import { useSkills } from '@/stores/skills'
+import { UltronView } from '@/features/ultron/UltronView'
+import { useUltron } from '@/stores/ultron'
+import { Boundary } from '@/components/Boundary'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SECTIONS, type SectionId } from './sections'
 
@@ -77,6 +80,8 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
       return <ConnectionsView />
     case 'security':
       return <SecurityView />
+    case 'ultron':
+      return <UltronView />
     case 'settings':
       return <SettingsView />
   }
@@ -156,6 +161,8 @@ export function App(): React.JSX.Element | null {
     })
     const offComputer = window.jay.computer.onEvent(({ state }) => useComputer.getState().hydrate(state))
     const offSkills = window.jay.skills.onEvent(useSkills.getState().receive)
+    const offUltron = window.jay.ultron.onEvent(useUltron.getState().receive)
+    void useUltron.getState().refresh()
     const offCouncil = window.jay.council.onEvent((event) => {
       useCouncil.getState().receive(event)
       if (event.type === 'finish') refreshSpending()
@@ -171,6 +178,7 @@ export function App(): React.JSX.Element | null {
       offCouncil()
       offComputer()
       offSkills()
+      offUltron()
       offDownloads()
       offVoice()
       offVoiceFiles()
@@ -209,10 +217,16 @@ export function App(): React.JSX.Element | null {
             onChange={(next) => void updateSettings({ split: next })}
             left={
               <div className="h-full pb-5 pl-5">
-                <SectionView section={section} />
+                <Boundary key={section}>
+                  <SectionView section={section} />
+                </Boundary>
               </div>
             }
-            right={<JayPanel />}
+            right={
+              <Boundary>
+                <JayPanel />
+              </Boundary>
+            }
           />
         </div>
       </main>

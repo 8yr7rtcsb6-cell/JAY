@@ -4,6 +4,7 @@ import type { ComputerEvent } from '@shared/computer'
 import type { SkillsEvent } from '@shared/skills'
 import type { CouncilEvent } from '@shared/council'
 import type { AssistantEvent, DownloadEvent } from '@shared/types'
+import type { UltronEvent } from '@shared/ultron'
 import type { VoiceDownload, VoiceEvent } from '@shared/voice'
 
 function subscribe<Event>(channel: string, listener: (event: Event) => void): () => void {
@@ -161,6 +162,26 @@ const api: JayApi = {
     signOut: () => ipcRenderer.invoke(IPC.copySignOut),
     sync: () => ipcRenderer.invoke(IPC.copySync),
     erase: () => ipcRenderer.invoke(IPC.copyErase)
+  },
+  ultron: {
+    fault: (report) => ipcRenderer.send(IPC.ultronFault, report),
+    ready: () => ipcRenderer.invoke(IPC.ultronReady),
+    note: () => ipcRenderer.invoke(IPC.ultronNote),
+    seen: () => ipcRenderer.invoke(IPC.ultronSeen),
+    state: () => ipcRenderer.invoke(IPC.ultronState),
+    onEvent: (listener) => subscribe<UltronEvent>(IPC.ultronEvent, listener),
+    investigate: (request) => ipcRenderer.invoke(IPC.ultronInvestigate, request),
+    stop: () => ipcRenderer.invoke(IPC.ultronStop),
+    test: (id) => ipcRenderer.invoke(IPC.ultronTest, id),
+    install: (id) => ipcRenderer.invoke(IPC.ultronInstall, id),
+    undo: (id) => ipcRenderer.invoke(IPC.ultronUndo, id),
+    restore: () => ipcRenderer.invoke(IPC.ultronRestore),
+    restart: () => ipcRenderer.invoke(IPC.ultronRestart),
+    decline: (id) => ipcRenderer.invoke(IPC.ultronDecline, id),
+    mark: (id, state) => ipcRenderer.invoke(IPC.ultronMark, { id, state }),
+    forget: () => ipcRenderer.invoke(IPC.ultronForget),
+    report: (id) => ipcRenderer.invoke(IPC.ultronReport, id),
+    save: (id) => ipcRenderer.invoke(IPC.ultronSave, id)
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),

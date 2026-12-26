@@ -96,7 +96,11 @@ export function Entrance(): React.JSX.Element | null {
   const { state, code, load, forgetCode } = useAuth()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    load().catch(() => setFailed(true))
+    load().then(
+      // Whoever sees the sign-in or JAY itself has a version that works.
+      () => window.jay.ultron.ready(),
+      () => setFailed(true)
+    )
     return window.jay.auth.onEnding(() => {
       void flushPersist().finally(() => window.jay.auth.flushed())
     })

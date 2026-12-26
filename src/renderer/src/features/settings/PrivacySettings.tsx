@@ -63,6 +63,7 @@ function WaysOut(): React.JSX.Element {
         {away.length === 0 ? 'Runs on this computer.' : localOnly ? `${listFormat.format(away)} on another computer: blocked.` : `${listFormat.format(away)} runs on another computer, which gets what you say to it.`}
       </Way>
       <Way name="Downloads and websites">{localOnly ? 'Blocked. Links you click still open in your browser.' : 'Only when you ask for one.'}</Way>
+      <Way name="ULTRON">{localOnly ? 'Stays here. Only models on this computer may investigate.' : 'Problems stay on this computer. If you let a paid model investigate one, it gets the error and parts of JAY’s own source.'}</Way>
       <Way name="Skills">
         {localOnly ? 'Blocked. Skills that need no website still run.' : skillSites.length > 0 ? `Your skills may contact ${listFormat.format(skillSites)}. New ones get packages from npm, which only sees their names and what JAY searches for.` : 'None of yours goes online. New ones get packages from npm, which only sees their names and what JAY searches for.'}
       </Way>

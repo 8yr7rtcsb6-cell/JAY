@@ -86,8 +86,16 @@ interface Gate {
   close: () => void
 }
 
+interface GateOptions {
+  getWindow: () => BrowserWindow | null
+  onStranger: (channel: string) => void
+  /** Somebody asked for something. Only its name is passed on, never what was in it. */
+  onCall?: (channel: string) => void
+  onFault?: (channel: string, error: unknown) => void
+}
+
 /** Only the top frame of JAY's own page may call in, and it hears nothing about faults inside. */
-export function createGate({ getWindow, onStranger }: { getWindow: () => BrowserWindow | null; onStranger: (channel: string) => void }): Gate {
+export function createGate({ getWindow, onStranger, onCall, onFault }: GateOptions): Gate {
   const check = (event: IpcMainEvent | IpcMainInvokeEvent, channel: string): BrowserWindow => {
     const window = getWindow()
     const frame = event.senderFrame
@@ -101,7 +109,16 @@ export function createGate({ getWindow, onStranger }: { getWindow: () => Browser
   const heard: string[] = []
   return {
     handle: (channel, run) => {
-      ipcMain.handle(channel, (event, input: unknown) => run(check(event, channel), input))
+      ipcMain.handle(channel, async (event, input: unknown) => {
+        const window = check(event, channel)
+        onCall?.(channel)
+        try {
+          return await run(window, input)
+        } catch (error) {
+          onFault?.(channel, error)
+          throw error
+        }
+      })
       channels.push(channel)
     },
     listen: (channel, run) => {

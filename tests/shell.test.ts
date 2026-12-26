@@ -65,14 +65,14 @@ describe('calls into the main process', () => {
     const onStranger = vi.fn()
     return { gate: createGate({ getWindow: () => window as never, onStranger }), onStranger }
   }
-  it('are answered for JAY’s own top frame only, and others are reported', () => {
+  it('are answered for JAY’s own top frame only, and others are reported', async () => {
     const { gate: own, onStranger } = gate()
     const run = vi.fn(() => 'answer')
     own.handle('secret', run)
-    expect(handlers.get('secret')?.({ senderFrame: mainFrame }, 1)).toBe('answer')
-    for (const senderFrame of [null, { url: PAGE }, { url: 'https://example.com' }]) expect(() => handlers.get('secret')?.({ senderFrame }, 1)).toThrow('unknown sender')
+    expect(await handlers.get('secret')?.({ senderFrame: mainFrame }, 1)).toBe('answer')
+    for (const senderFrame of [null, { url: PAGE }, { url: 'https://example.com' }]) await expect(handlers.get('secret')?.({ senderFrame }, 1)).rejects.toThrow('unknown sender')
     mainFrame.url = 'https://example.com'
-    expect(() => handlers.get('secret')?.({ senderFrame: mainFrame }, 1)).toThrow('unknown sender')
+    await expect(handlers.get('secret')?.({ senderFrame: mainFrame }, 1)).rejects.toThrow('unknown sender')
     mainFrame.url = PAGE
     expect(run).toHaveBeenCalledTimes(1)
     expect(onStranger).toHaveBeenCalledTimes(4)

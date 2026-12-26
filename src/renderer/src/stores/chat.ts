@@ -59,6 +59,8 @@ interface ChatState {
   /** Keeps or declines what JAY offered to remember. */
   decide: (messageId: string, keep: boolean) => void
   rename: (id: string, title: string) => void
+  /** Files a finished conversation without opening it. Returns its id. */
+  add: (title: string, messages: Message[]) => string
   /** Copies the council's final answer into the message that waits for it. */
   followCouncil: (session: CouncilSession, running: boolean) => void
 }
@@ -369,6 +371,11 @@ export const useChat = create<ChatState>()((set, get) => {
       if (keep) useMemory.getState().add(suggestion.text, suggestion.topic)
       set({ messages: patchMessage(get().messages, messageId, { suggestion: { ...suggestion, state: keep ? 'kept' : 'declined' } }) })
       if (!get().activeId) archive()
+    },
+    add: (title, messages) => {
+      const id = crypto.randomUUID()
+      commit([{ id, title: title.slice(0, 200), updatedAt: Date.now(), messages }, ...get().conversations])
+      return id
     },
     rename: (id, title) => {
       if (title.trim()) commit(get().conversations.map((entry) => (entry.id === id ? { ...entry, title: title.trim().slice(0, 200) } : entry)))

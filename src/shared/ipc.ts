@@ -34,6 +34,7 @@ import type { Access, PlanChoice } from './plans'
 import type { CloudProviderId } from './providers'
 import type { AuthState, NamedEvent, Policy, Role, SecurityOverview } from './security'
 import type { EditRequest, InventRequest, PackageUpdate, PickedFile, RunRequest, SkillChange, SkillRun, SkillsEvent, SkillsState } from './skills'
+import type { InvestigateRequest, Problem, RecoveryNote, UltronEvent, UltronState, WindowReport } from './ultron'
 import type {
   ListenMode,
   Sound,
@@ -164,6 +165,24 @@ export const IPC = {
   skillsRun: 'skills:run',
   skillsPick: 'skills:pick',
   skillsSave: 'skills:save',
+  ultronFault: 'ultron:fault',
+  ultronReady: 'ultron:ready',
+  ultronNote: 'ultron:note',
+  ultronSeen: 'ultron:seen',
+  ultronState: 'ultron:state',
+  ultronEvent: 'ultron:event',
+  ultronInvestigate: 'ultron:investigate',
+  ultronStop: 'ultron:stop',
+  ultronTest: 'ultron:test',
+  ultronInstall: 'ultron:install',
+  ultronUndo: 'ultron:undo',
+  ultronDecline: 'ultron:decline',
+  ultronRestore: 'ultron:restore',
+  ultronRestart: 'ultron:restart',
+  ultronMark: 'ultron:mark',
+  ultronForget: 'ultron:forget',
+  ultronReport: 'ultron:report',
+  ultronSave: 'ultron:save',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   summonTaken: 'settings:summon-taken',
@@ -397,6 +416,36 @@ export interface JayApi {
     share(id: string | null): Promise<ComputerReply<null>>
     glance(): Promise<ComputerReply<ScreenPicture | null>>
     onEvent(listener: (event: ComputerEvent) => void): () => void
+  }
+  /** JAY's own health and repairs. Only the first four answer without an administrator. */
+  ultron: {
+    /** Something in the window broke. */
+    fault(report: WindowReport): void
+    /** The window came up and answers. */
+    ready(): Promise<void>
+    /** What JAY put back by itself at the start, until `seen`. */
+    note(): Promise<RecoveryNote | null>
+    seen(): Promise<void>
+    state(): Promise<WorkReply<UltronState>>
+    onEvent(listener: (event: UltronEvent) => void): () => void
+    /** The id of the repair that started. */
+    investigate(request: InvestigateRequest): Promise<WorkReply<string>>
+    stop(): Promise<WorkReply<void>>
+    /** These four ask in a dialog of the operating system first. False when the user said no. */
+    test(id: string): Promise<WorkReply<boolean>>
+    install(id: string): Promise<WorkReply<boolean>>
+    undo(id: string): Promise<WorkReply<boolean>>
+    /** Goes back to the last build that is known to work. */
+    restore(): Promise<WorkReply<boolean>>
+    restart(): Promise<WorkReply<void>>
+    decline(id: string): Promise<WorkReply<void>>
+    mark(id: string, state: Problem['state']): Promise<WorkReply<void>>
+    /** Clears problems that are fixed or ignored. */
+    forget(): Promise<WorkReply<void>>
+    /** Markdown about a problem or a repair. */
+    report(id: string): Promise<WorkReply<{ name: string; text: string }>>
+    /** Asks where to save it. */
+    save(id: string): Promise<WorkReply<boolean>>
   }
   /** The library's copy in the user's Supabase account. It needs the user’s account. */
   cloudCopy: {

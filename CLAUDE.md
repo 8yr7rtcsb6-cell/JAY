@@ -27,6 +27,7 @@ JAY turns on Chromium's sandbox for every process, and that refuses to run as ro
 ## Architecture
 
 ```
+launcher/       Runs before JAY: counts starts, brings back a working version. Never built.
 src/shared/     Types, IPC contract, defaults. Imports nothing from the other folders.
 src/preload/    Exposes the JayApi contract as window.jay. No logic.
 src/main/       Node side.
@@ -41,6 +42,7 @@ src/main/       Node side.
   engineering/  FreeCAD, Blender and OrcaSlicer: finding them, one process per job, STEP originals
   forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
   skills/       Skill Inventor: stages, sandbox, packages, versions
+  ultron/       ULTRON: what breaks, why, repairs of JAY's own code, recovery
   security/     Accounts on this computer, encryption, the security log and its checks
   memory/       The library: SQLite, versions, backups, search, recall, export
   sync/         The optional cloud copy in Supabase: project, sign-in, merging
@@ -137,7 +139,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 
 `chat.ask` is the way in for typed and spoken messages. `lib/runStageCommand.ts` tries the grammar in `lib/stageCommands.ts` first. If that says null and `lib/buildRequest.ts` sees a possible instruction, `chat.send` adds the scene (`lib/workspaceView.ts`), and `assistant/planner.ts` asks a model for commands. They come back as a `build` event, and `studio.run` carries them out.
 
-- **Never run what a model writes.** The one exception is the sandbox described under Skills. No `eval`, no scripts, no formulas, no new command that takes code, a path or an address. A model only fills in data for `COMMANDS` in `shared/workspace.ts`.
+- **Never run what a model writes.** There are two exceptions and no more: the sandbox described under Skills, and a repair of JAY itself after two approvals, described under ULTRON. No `eval`, no scripts, no formulas, no new command that takes code, a path or an address. A model only fills in data for `COMMANDS` in `shared/workspace.ts`.
 - **One gate.** Commands from the grammar and from a model go through `parseCommands`, which refuses unknown fields and numbers out of range. The main process checks a plan, and the window checks it again. `runCommands` in `stage/commands.ts` is a pure function that does everything or throws a `Refusal`, so a request is one step to undo or nothing.
 - **At most two requests per plan:** one attempt and one correction. They share the question's `QuestionSpend`, and only a limit hands over to another model. Pictures never go along.
 - A model knows objects as `o1`, `o2` and so on. Real ids stay in the window. Names in the scene are data from files and people, so the prompt calls them labels.
@@ -263,6 +265,23 @@ The Skill Inventor: JAY writes a new skill, tests it and installs it once the us
 - **Recognising a gap:** `skillWords.ts` finds candidates without a model, `router.ts` asks a *local* model to choose between a skill, a gap and plain chat. "Just answer" always works.
 - `--stack-size` in `SANDBOX_ARGS` belongs to the engine's own stack limit. With less, endless recursion ends the process instead of the skill.
 
+### ULTRON
+JAY watches itself, explains what went wrong, and repairs its own code when an administrator says yes. `main/ultron/service.ts` puts it together, `desk.ts` is the only way in, `shared/ultron.ts` holds shapes, limits and protected files. `launcher/` runs before JAY.
+
+- **The launcher is not built and no repair may touch it.** `package.json` starts `launcher/index.cjs`, which counts starts and then loads `out/main/index.js`. `launcher/guard.cjs` is the only code that backs up, installs, undoes and restores. Keep both small, plain CommonJS and free of packages: they have to work when everything else is broken.
+- **No endless loops.** Three failed starts in a row bring back the last good build (`<userData>/ultron/versions`), and safe mode follows when there is none. A new repair is undone at its second failed start. JAY restarts itself at most three times in ten minutes, and reopens a crashed window three times in a minute. After that a person decides. A new way to restart goes through `guard.mayRestart()`, unless somebody clicked it.
+- **A start counts as good** when the window called `ultron.ready()` and stayed up for 20 seconds. Closing JAY on purpose never counts against it, and nor does an expected `LibraryError`.
+- **A model only looks and proposes.** It can read and search `src` and `tests` (`source.ts`), nothing else. Its answer is text that finds and replaces lines (`edits.ts`). `PROTECTED` lists what no repair may change: security, keys, IPC, preload, machines, files, skills, ULTRON itself. **Add every new file that guards something to it.** `SUSPICIOUS` refuses obvious misuse, but the user reading the change is the real check.
+- **Two approvals, both in a dialog of the operating system:** one before the code runs for the first time (the test), one before it is installed. The desk checks the administrator role and the source's fingerprint again each time. Never add a setting that skips one.
+- **The bench** (`bench.ts`) is a copy of JAY in `<userData>/ultron/work`. Tests and build run with Node's `--permission` and `launcher/isolate.cjs`: no files of the user, no writing outside of the copy's output, no other programs, no network. It is not a virtual machine. The one hidden start (`--ultron-check`) needs a real Electron, so it runs without these limits, with an empty environment and its own data folder. Say so where it matters.
+- Tests that need links, programs or the network fail in the bench, before the repair as well as after. Only what passed before and fails now counts as broken. Compare, never expect zero failures. A test counts as broken when it fails twice, because some depend on time.
+- **Before anything changes** there is a commit under `refs/ultron/<id>/before`, made with its own index so that the user's branch and staging stay as they are, and a copy of files and build. Undoing leaves files alone that somebody changed since.
+- **Watching:** for ten minutes any crash, or the same problem again, takes the repair back. Three failed repairs of one problem end the attempts.
+- **What is recorded** goes through `clean.ts` first. Never record IPC arguments, headers, file contents or what the user typed. `console.warn` and `console.error` lines that start with `[jay]` become problems, so write them only for real ones.
+- Faults in a skill go to the Skill Inventor. Reports are filed with projects as conversations. The council can advise before a repair is written.
+- With `npm run dev` repairs are off, because the build changes all the time. A packaged JAY has no source, so it only watches and recovers.
+- The builds have hidden source maps. `trace.ts` reads them to name the line in the source.
+
 ### Saved work
 
 Everything the user makes in JAY is in one SQLite database, `library/jay.db` in the account's folder, through Node's own `node:sqlite`. `main/memory/` owns it: `store.ts` is the only file that writes to it, `desk.ts` holds dialogs and timing.
@@ -338,6 +357,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 - **New thing JAY can do on the computer:** add its fields to `STEPS`, its permission to `PERMISSIONS`, a case in `desk.ts`, its phrases to `computerWords.ts` and a line to the planner's prompt. Then test a refusal, a second click, and a name that points outside the approved folders.
 - **New council specialist:** add it to `COUNCIL_ROLES` and `SPECIALTY` in `council/prompts.ts`. With more than five, extend the letters in `SCORE_LINE`.
 - **New 3D command:** add its fields to `COMMANDS` in `shared/workspace.ts`, a line to the prompt in `assistant/planner.ts`, and a case in `stage/commands.ts`. Then test it with nonsense, and try it on a real small model.
+- **New view:** the `Boundary` in `App.tsx` already catches it when it breaks. Give a part its own `Boundary` when the rest of the view should go on.
 - **New command:** add a file in `src/main/assistant/skills/` and register it in `skills/index.ts`. `/help` picks it up.
 - **New AI backend:** implement `ChatProvider` and swap it in at `src/main/index.ts`.
 - **New cloud service:** add it to `CLOUD_PROVIDERS` and to `cloud/adapters.ts`. Most speak OpenAI's format, so `createOpenAiCompatibleAdapter` is enough. Add its key to `tests/adapters.test.ts`, which checks that errors never repeat it.
@@ -357,6 +377,8 @@ Everyone opens JAY with an account on this computer. The first one is the admini
 | `accounts/<id>/home/` | All of an account's work, settings and API keys | Its data key |
 | `accounts/<id>/account.json` | Salt, Argon2id hash, role, the data key locked twice | A stamp made with the computer's key |
 | `security/device.json` | The computer's key | The system's credential store, or file rights without one |
+| `ultron/problems.json`, `repairs.json` | What went wrong, and the repair history | The computer's key |
+| `ultron/versions/`, `backups/`, `launch.json` | Working builds, files from before a repair, counted starts | File rights. Kept builds are checked before use |
 | `security/state.json`, `log.json` | Policy, failed tries, the security log | The computer's key |
 | `voice/`, `cache/` | Downloaded models and slicer presets | Nothing: shared and public |
 

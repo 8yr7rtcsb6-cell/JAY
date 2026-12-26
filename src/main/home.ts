@@ -92,6 +92,8 @@ interface Around {
   keys: Keys
   note: (type: EventType, detail?: string) => void
   confirmEmail: (email: string) => Promise<void>
+  /** A skill of the user failed. */
+  onSkillFault: (skill: { id: string; title: string }, message: string) => void
 }
 
 export interface Home extends Closing {
@@ -106,7 +108,7 @@ export interface Home extends Closing {
 }
 
 /** Everything JAY does for one account. It starts when they sign in and is gone when they sign out. */
-export async function openHome(entry: Entry, { getWindow, summon, shared, cipher, keys, note, confirmEmail }: Around): Promise<Home> {
+export async function openHome(entry: Entry, { getWindow, summon, shared, cipher, keys, note, confirmEmail, onSkillFault }: Around): Promise<Home> {
   const { folder, seal } = entry
   const safe = createSafe(folder, seal, () => note('damaged'))
   // Unpacked from OrcaSlicer, so there is nothing private in it and it can be made again.
@@ -252,6 +254,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       }
     },
     note,
+    onFault: onSkillFault,
     emit: (event) => getWindow()?.webContents.send(IPC.skillsEvent, event),
     now: Date.now
   })

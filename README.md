@@ -309,6 +309,29 @@ Installed skills answer in the chat, in your own words or as a command like `/ma
 - Tests show that a skill does what its tests say, not that it is right about everything. Check results that matter.
 - A skill works with text, files and websites. It can't change JAY itself, start programs or control devices.
 
+## When something breaks
+
+JAY looks after itself with **ULTRON**, the pulse icon in the title bar. Administrators see it, and the first account is one.
+
+**Health** shows how JAY is doing right now: memory, processor, window, disk and errors. **Problems** lists what went wrong, with the likely cause and the line of code it came from. **Repairs** is where JAY mends its own code:
+
+1. Open a problem, or describe one, and choose **Investigate**. A model reads the parts of JAY's source it needs and writes a repair, usually with a test. JAY Council can advise first.
+2. Read the change. **Approve the test** makes a copy of JAY and runs all tests there, before and after the repair, builds it and starts it once, hidden.
+3. **Install and restart** saves everything as it is, as files and as a Git commit outside of your branch, and puts the repair in place.
+4. JAY watches it for ten minutes. If something breaks, or JAY doesn't start, the old version comes back by itself.
+
+Nothing runs and nothing changes without your yes, and every repair stays in the history. You can undo it, save a report, or file one with your projects.
+
+**If JAY doesn't start** three times in a row, it goes back to the last version that worked, and otherwise starts in safe mode. It never restarts itself more than three times in ten minutes.
+
+Good to know:
+
+- Repairs need JAY's source and its development tools, as after `npm install`. With `npm run dev` they are off, so use `npm start`.
+- Large models made for code do much better than small ones. A paid model gets the error and parts of JAY's source, never your own work.
+- Repairs can't change what protects you, such as accounts, keys, permissions and machines, or ULTRON itself. Those need a person.
+- The copy has no access to your files or the network while tests run. The one hidden start has no such limits, so read a repair before you test it.
+- About 120 of JAY's tests need more than the copy may do, and can't be checked there. Passing tests make a repair likely to be right, not certain.
+
 ## What JAY remembers
 
 Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite database on your computer. It is encrypted, and nothing is uploaded unless you switch on the cloud copy. Work from earlier versions of JAY moves over by itself.

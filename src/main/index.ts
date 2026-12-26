@@ -16,40 +16,53 @@ import { createKeys } from './security/keys'
 import { createSecurityLog } from './security/log'
 import { createRegistry, hasAccounts } from './security/registry'
 import { createJsonFile } from './services/jsonFile'
+import { registerRecovery, registerUltron } from './ipc/ultron'
+import { createUltron } from './ultron/service'
 import { createMainWindow } from './window'
 
 const TICK_MS = 5000
+/** What the launcher did just before this start. */
+const RECENT_MS = 60_000
 
 let mainWindow: BrowserWindow | null = null
 /** What belongs to whoever is signed in. */
 let home: Home | null = null
 let onBlocked = (): void => undefined
 
-let crashes: number[] = []
-function reopen(): void {
-  crashes = [...crashes.filter((at) => Date.now() - at < 60_000), Date.now()]
-  // Something is wrong for good, and starting over and over wouldn't help.
-  if (crashes.length > 3) return
-  home?.interrupted()
-  mainWindow?.webContents.reload()
-}
+let flushed = (): void => undefined
+const flush = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (!mainWindow || mainWindow.webContents.isCrashed()) return resolve()
+    flushed = resolve
+    mainWindow.webContents.send(IPC.authEnding)
+  })
+
+/** First of all, so that it also hears what goes wrong while JAY starts. */
+const ultron = createUltron({
+  getWindow: () => mainWindow,
+  approve: (question) => ask(mainWindow, 'ULTRON', question),
+  flush,
+  reload() {
+    home?.interrupted()
+    mainWindow?.webContents.reload()
+  }
+})
 
 function openWindow(): void {
   mainWindow = createMainWindow({
     background: home?.background() ?? THEMES[0].background,
     // Signed out, nobody can say yes to the camera or the microphone.
     mayUse: (type) => home?.mayUse(type) ?? false,
-    onBlocked: () => onBlocked()
+    onBlocked: () => onBlocked(),
+    hidden: ultron.checking !== null
   })
+  ultron.watch(mainWindow)
   mainWindow.on('closed', () => {
     mainWindow = null
     // With the window gone nobody reads the replies, and paid ones cost money.
     home?.stopEverything()
   })
-  mainWindow.webContents.on('render-process-gone', (_, { reason }) => {
-    home?.stopEverything()
-    if (reason !== 'clean-exit') reopen()
-  })
+  mainWindow.webContents.on('render-process-gone', () => home?.stopEverything())
 }
 
 function summon(): void {
@@ -88,11 +101,16 @@ async function start(): Promise<void> {
   )
   onBlocked = () => log.add('blocked-page')
 
+  // The launcher may have put an earlier version back. That belongs in the log, whoever signs in.
+  const { last } = ultron.guard.state()
+  if (last && last.at > Date.now() - RECENT_MS && last.what !== 'safe') log.add(last.what === 'undone' ? 'repair-undone' : 'version-restored', { detail: 'By JAY itself, because it didn’t start' })
+  const repairs = await ultron.open(device.seal)
+
   const getWindow = (): BrowserWindow | null => mainWindow
   const onStranger = (channel: string): void => log.add('blocked-call', { detail: channel })
-  const always = createGate({ getWindow, onStranger })
-  const whileSignedIn = createGate({ getWindow, onStranger })
-  let flushed = (): void => undefined
+  const { onCall, onFault } = ultron
+  const always = createGate({ getWindow, onStranger, onCall, onFault })
+  const whileSignedIn = createGate({ getWindow, onStranger, onCall, onFault })
 
   const auth = createAuth({
     root: dataFolder,
@@ -103,31 +121,36 @@ async function start(): Promise<void> {
       const opened = await openHome(entry, {
         getWindow, summon, cipher, keys, shared: dataFolder,
         note: (type, detail) => log.add(type, { account: entry.id, ...(detail === undefined ? {} : { detail }) }),
-        confirmEmail: (email) => auth.confirmEmail(email)
+        confirmEmail: (email) => auth.confirmEmail(email),
+        onSkillFault: (skill, message) => ultron.recorder.note({ kind: 'skill', message, skill })
       })
       home = opened
       registerHome(whileSignedIn, opened.services)
+      const { provider, council, settings, plan, note } = opened.services
+      registerUltron(whileSignedIn.handle, repairs, entry.isAdmin, plan.requireSeats)
+      ultron.serve({
+        provider, note, isAdmin: entry.isAdmin,
+        localOnly: () => settings.get().localOnly,
+        council: { run: (id, question, seating, emit) => council.run({ id, question, ...seating }, emit), cancel: council.cancel }
+      })
       return {
         close: async () => {
           // First, so nothing new can start while the rest ends.
           whileSignedIn.close()
+          ultron.serve(null)
           home = null
           await opened.close()
         }
       }
     },
-    flush: () =>
-      new Promise((resolve) => {
-        if (!mainWindow || mainWindow.webContents.isCrashed()) return resolve()
-        flushed = resolve
-        mainWindow.webContents.send(IPC.authEnding)
-      }),
+    flush,
     startAfresh: () => mainWindow?.webContents.reload(),
     approve: (question) => ask(mainWindow, 'JAY', question),
     checks: () => readChecks({ window: mainWindow, device, isPackaged: app.isPackaged })
   })
 
   registerWindow(always.handle)
+  registerRecovery(always, { recorder: ultron.recorder, guard: ultron.guard, onReady: ultron.ready })
   registerAuth(always.handle, auth, () => flushed())
   openWindow()
   const tick = (): void => void auth.tick(powerMonitor.getSystemIdleTime()).catch((error: unknown) => console.error('[jay] Signing out failed', error))
@@ -154,6 +177,9 @@ app.on('web-contents-created', (_, contents) => {
 if (app.requestSingleInstanceLock()) {
   start().catch((error: unknown) => {
     console.error('[jay] failed to start', error)
+    // A full disk or a second copy says nothing against this build.
+    if (error instanceof LibraryError) ultron.guard.ended()
+    if (ultron.checking) return app.exit(1)
     dialog.showErrorBox('JAY can’t start', error instanceof LibraryError ? error.message : 'JAY couldn’t open its files. Nothing was changed. Close other copies of JAY and check that there’s room on the disk, then try again.')
     app.exit(1)
   })

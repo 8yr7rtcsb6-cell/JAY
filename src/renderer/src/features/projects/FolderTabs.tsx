@@ -8,6 +8,8 @@ import type { Work } from './work'
 
 interface Props {
   works: Work[]
+  /** Ids of what else is filed. */
+  others?: string[]
   /** Null shows everything. */
   current: string | null
   onPick: (folder: string | null) => void
@@ -16,7 +18,7 @@ interface Props {
 const TAB = 'rounded-lg px-3 py-1.5 text-mute transition hover:bg-raised hover:text-ink aria-pressed:bg-cyan/15 aria-pressed:text-cyan'
 
 /** Project folders. Work can be dragged onto one. */
-export function FolderTabs({ works, current, onPick }: Props): React.JSX.Element {
+export function FolderTabs({ works, others = [], current, onPick }: Props): React.JSX.Element {
   const { folders, filing } = useFiling()
   const { addFolder, renameFolder, removeFolder, file } = useFiling.getState()
   const [target, setTarget] = useState<string | null>(null)
@@ -57,7 +59,7 @@ export function FolderTabs({ works, current, onPick }: Props): React.JSX.Element
   return (
     <div role="group" aria-label="Project folders" className="flex flex-wrap items-center gap-1">
       {tab(null, 'All', works.length)}
-      {folders.map(({ id, name }) => tab(id, name, works.filter((work) => filing[work.id] === id).length))}
+      {folders.map(({ id, name }) => tab(id, name, [...works.map((work) => work.id), ...others].filter((entry) => filing[entry] === id).length))}
       {editing ? (
         <NameField
           autoFocus

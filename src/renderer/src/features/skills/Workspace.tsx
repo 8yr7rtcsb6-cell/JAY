@@ -13,7 +13,7 @@ import { useSystem } from '@/stores/system'
 import { CodeView } from './CodeView'
 import { PackageList, Permissions, TestList } from './Details'
 import { RunForm } from './RunForm'
-import { SubTabs } from './SubTabs'
+import { SubTabs } from '@/components/SubTabs'
 
 const IDEAS = ['Make a QR code for a text or a link', 'Convert between currencies with today’s rates', 'Draw a bar chart from a list of numbers', 'Tell me when the sun sets in a city']
 

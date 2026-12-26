@@ -8,7 +8,7 @@ import { useUi } from '@/stores/ui'
 import { CodeView } from './CodeView'
 import { PackageList, Permissions, TestList } from './Details'
 import { RunForm } from './RunForm'
-import { SubTabs } from './SubTabs'
+import { SubTabs } from '@/components/SubTabs'
 
 function OnSwitch({ skill, title }: { skill: Skill; title: string }): React.JSX.Element {
   return (

@@ -4,7 +4,7 @@ import { Button } from '@/components/Button'
 import { diffLines } from '@/lib/diff'
 import { highlight, type Piece } from '@/lib/highlight'
 import { useSkills } from '@/stores/skills'
-import { SubTabs } from './SubTabs'
+import { SubTabs } from '@/components/SubTabs'
 
 const COLOUR: Record<Piece['kind'], string> = { plain: '', comment: 'text-mute italic', text: 'text-cyan', word: 'text-bright font-medium', number: 'text-cyan/75' }
 const FRAME = 'max-h-[32rem] overflow-auto rounded-xl border border-line bg-hull font-mono text-[0.85rem] leading-relaxed'
@@ -28,7 +28,7 @@ export function Code({ code, label }: { code: string; label: string }): React.JS
   )
 }
 
-function Changes({ before, after }: { before: string; after: string }): React.JSX.Element {
+export function Changes({ before, after }: { before: string; after: string }): React.JSX.Element {
   const lines = useMemo(() => diffLines(before, after), [before, after])
   if (lines.every(({ kind }) => kind === 'same')) return <p className="text-mute">Nothing changed here.</p>
   return (
