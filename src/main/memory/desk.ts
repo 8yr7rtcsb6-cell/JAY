@@ -161,7 +161,7 @@ export function createDesk({ library, portable, assets, steps, folder, getWindow
     tend() {
       const work = (): void => {
         inTurn(async () => {
-          await library.backups.tend(() => library.backUp('auto'))
+          await library.tend()
           await clearFiles(await library.expire())
         }).catch((error: unknown) => console.error('[jay] The automatic backup failed', error))
       }

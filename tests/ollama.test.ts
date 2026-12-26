@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
@@ -6,7 +6,7 @@ import { isModelName } from '@shared/models'
 import type { DownloadEvent } from '@shared/types'
 import { createModelDownloads } from '../src/main/assistant/downloads'
 import { createOllamaProvider } from '../src/main/assistant/providers/ollama'
-import type { ChatProvider } from '../src/main/assistant/providers/types'
+import { ProviderError, type ChatProvider } from '../src/main/assistant/providers/types'
 
 let server: Server | undefined
 afterEach(() => server?.close())
@@ -83,11 +83,44 @@ describe('ollama', () => {
   })
 })
 
+describe('a connection that fails', () => {
+  const read = async (answer: (response: ServerResponse) => void, use: 'stream' | 'pull' = 'stream'): Promise<{ text: string; message: string }> => {
+    server = createServer((_, response) => answer(response))
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    const provider = createOllamaProvider(() => ({ ...DEFAULT_SETTINGS, endpoint: `http://127.0.0.1:${port}` }))
+    const signal = new AbortController().signal
+    let text = ''
+    try {
+      if (use === 'pull') for await (const _ of provider.pull('m', signal)) text += '.'
+      else for await (const part of provider.stream({ model: 'm', system: '', turns: [], signal })) text += part
+      return { text, message: '' }
+    } catch (error) {
+      return { text, message: error instanceof ProviderError ? error.message : `raw: ${String(error)}` }
+    }
+  }
+  const half = '{"message":{"content":"Half an"}}\n'
+
+  it('never lets half an answer pass for a whole one', async () => {
+    // Ended early, cut off, and rubbish in the middle.
+    expect(await read((response) => response.end(half))).toMatchObject({ text: 'Half an', message: expect.stringContaining('isn’t complete') })
+    expect(await read((response) => response.write(half, () => response.destroy()))).toMatchObject({ message: expect.stringContaining('isn’t complete') })
+    expect(await read((response) => response.end(`${half}<html>`))).toMatchObject({ text: 'Half an', message: expect.stringContaining('isn’t complete') })
+    expect(await read((response) => response.end(`${half}{"message":{"content":""},"done":true}`))).toEqual({ text: 'Half an', message: '' })
+  })
+
+  it('doesn’t call a download finished that broke off', async () => {
+    const part = '{"status":"pulling","digest":"a","total":10,"completed":5}\n'
+    expect((await read((response) => response.end(part), 'pull')).message).toContain('isn’t complete')
+    expect((await read((response) => response.end(`${part}{"status":"success"}`), 'pull')).message).toBe('')
+  })
+})
+
 it('makes room for long prompts only when a reply length is given', async () => {
   const bodies: Record<string, unknown>[] = []
   server = createServer(async (request, response) => {
     bodies.push(JSON.parse((await request.toArray()).join('')) as Record<string, unknown>)
-    response.end('{"message":{"content":"ok"}}')
+    response.end('{"message":{"content":"ok"},"done":true}')
   })
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo

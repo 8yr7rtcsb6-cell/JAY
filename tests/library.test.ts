@@ -394,14 +394,36 @@ describe('backups', () => {
   it('makes one a day and lets old ones go', async () => {
     const store = await start()
     for (let day = 0; day < 60; day++) {
-      await store.backups.tend(() => store.backUp('auto'))
-      await store.backups.tend(() => store.backUp('auto'))
+      await store.tend()
+      await store.tend()
       clock += DAY
     }
     const { backups } = await store.overview()
     expect(backups.length).toBeGreaterThanOrEqual(9)
     expect(backups.length).toBeLessThanOrEqual(13)
     expect(oldBackups([{ name: 'only', at: clock }], clock)).toEqual([])
+  })
+
+  it('makes one every hour while something changes, and keeps only the newest of a day', async () => {
+    clock = Date.parse('2026-03-02T08:00:00Z')
+    const store = await start()
+    await store.tend()
+    const count = async (): Promise<{ n: number; newest: number }> => {
+      const { backups } = await store.overview()
+      return { n: backups.length, newest: Math.max(...backups.map(({ at }) => at)) }
+    }
+    const first = await count()
+    expect(first.n).toBe(1)
+    clock += DAY / 24
+    await store.tend()
+    expect(await count()).toEqual(first)
+    await save(store, 'memories', [memory])
+    await store.tend()
+    expect(await count()).toEqual({ n: 1, newest: clock })
+    const saved = clock
+    clock += DAY / 24
+    await store.tend()
+    expect(await count()).toEqual({ n: 1, newest: saved })
   })
 
   it('refuses other files and changes nothing', async () => {

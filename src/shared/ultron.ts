@@ -260,6 +260,7 @@ export const PROTECTED: readonly { path: string; why: string }[] = [
   { path: 'src/main/ipc/', why: 'it checks everything the window asks for' },
   { path: 'src/main/index.ts', why: 'it starts JAY and its protection' },
   { path: 'src/main/home.ts', why: 'it hands out access to everything else' },
+  { path: 'src/main/services/resources.ts', why: 'it says which programs that come with JAY are started' },
   { path: 'src/main/window.ts', why: 'it locks down the window' },
   { path: 'src/main/page.ts', why: 'it locks down the window' },
   { path: 'src/preload/', why: 'it decides what the window can reach' },

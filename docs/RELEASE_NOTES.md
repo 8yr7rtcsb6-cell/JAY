@@ -1,0 +1,66 @@
+# JAY Mark I — Version 0.1.0
+
+The first public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
+
+> **This is a test version.** Nobody outside of the project has used it yet, and nobody has checked its security independently. Keep copies of work that matters. Don't rely on it for anything where a mistake could hurt someone.
+
+## What it does
+
+- **Talks with you** through AI models on your own computer, or paid services with your own API keys and firm spending limits. Eco, Smart and Council modes decide who answers
+- **Listens and speaks** with Whisper and Piper, on your computer, also on “Hey JAY”
+- **Sees** what you show it, and follows your hands to move 3D objects
+- **Builds in 3D:** shapes, imported models, physics for learning, exact parts with FreeCAD, and meshes with Blender. In your own words, too
+- **Prepares and watches machines** in Forge, simulated or real. Only a person can start a real one
+- **Helps on your computer** within the folders and applications you approve
+- **Writes new skills** for itself, in a sandbox, and installs them only when you agree
+- **Remembers** what you allow, encrypted, with versions, backups and a bin
+
+The [user manual](USER_MANUAL.md) has the details.
+
+## What to know before you start
+
+- **No physical machine has ever been connected to it.** Four of the five kinds of real machines were only tried against stand-ins. The machines without an address are simulated
+- **The Windows, macOS and ARM versions have never been started.** They were built on Linux. Only the Linux version for Intel and AMD was tried
+- **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
+- **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
+- **It doesn't update itself**
+
+The full list is in [What is tested, and what isn't](TESTING.md).
+
+## Fixed and improved for this release
+
+**Safety**
+
+- Stop and Pause for a real machine are sent at once. Before, a machine that answered slowly could delay them by several seconds. If one fails, JAY now says to use the stop on the machine
+- The installed program is locked down further: it can't be turned into a bare Node, takes no debugging or Node options, and only runs its own, checked code
+
+**Reliability**
+
+- A reply that breaks off halfway is now shown as incomplete, for Ollama and for all eight paid services. Before, half an answer could look like a whole one
+- A download of an AI model that breaks off is no longer reported as finished
+- JAY makes a backup every hour while you work, instead of once a day
+- A model that takes too long to start gets a message of its own, instead of “can't reach Ollama”
+- 3D models you no longer look at are closed, so memory doesn't keep growing
+
+**Speed**
+
+- JAY uses about half as much of the processor when idle, and about a sixth with less motion switched on
+- Large 3D models no longer freeze the window while JAY prepares them for hand control
+- The animated core fades in at the start, and slows down when you work in another window
+
+**New**
+
+- Installers for Windows, macOS and Linux
+- **Settings → About and help** has this page, the manual and all other documents, without the internet
+
+## Known problems
+
+- On a computer without a graphics card, 3D is slow, and models above 500,000 triangles are hard to work with
+- “Hey JAY” misses some calls and sometimes reacts to similar names
+- Small AI models make mistakes when they build larger things or write skills
+- Commands for building and for your computer work in English only
+- An installed JAY can't repair its own code with ULTRON, because it has no source. It still recovers from crashes
+
+## Licence
+
+JAY's own code is MIT. The installers contain eSpeak NG, so as a whole they are under the GPL, version 3. See [Licences](THIRD_PARTY.md).

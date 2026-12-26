@@ -59,6 +59,7 @@ import { createAccount } from './account/account'
 import { createAdmin } from './account/admin'
 import { createChoiceStore } from './plan/choice'
 import { createPlan, PlanError, previewOf } from './plan/plan'
+import { unpacked } from './services/resources'
 import { createSettingsStore } from './services/settings'
 import { createTelemetry } from './services/telemetry'
 import type { Entry, Home as Closing } from './security/auth'
@@ -174,7 +175,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     files: await createVoiceFiles(join(shared, 'voice'), { mayDownload: () => !isLocalOnly() }),
     server: createSpeechServer(() => settings.get().speechEndpoint, isLocalOnly),
     settings: () => settings.get().voice,
-    detectors: join(app.getAppPath(), 'resources', 'voice'),
+    detectors: unpacked('voice'),
     emit: (event) => getWindow()?.webContents.send(IPC.voiceEvent, event)
   })
   const cloud = createCloud({

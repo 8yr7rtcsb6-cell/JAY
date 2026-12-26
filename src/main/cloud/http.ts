@@ -1,5 +1,6 @@
 import { isRecord } from '../services/guards'
-import { httpError, unreachable } from './errors'
+import { ProviderError } from '../assistant/providers/types'
+import { brokenOff, httpError, unreachable } from './errors'
 
 /** Error bodies are `{error: {message}}`, `{error: "…"}`, `{message: "…"}`, `{detail: "…"}` or a list of the first. */
 export function errorDetail(body: unknown): string {
@@ -50,7 +51,7 @@ export async function request(url: string, options: Options): Promise<Response> 
 }
 
 /** Yields the data of each server-sent event. Chunks can split anywhere. */
-export async function* readSse(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<unknown> {
+async function* parseSse(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<unknown> {
   const decoder = new TextDecoder()
   let buffer = ''
   const parse = function* (lines: string[]): Generator<unknown> {
@@ -67,4 +68,14 @@ export async function* readSse(chunks: AsyncIterable<Uint8Array>): AsyncGenerato
     yield* parse(lines)
   }
   yield* parse([buffer + decoder.decode()])
+}
+
+/** The same, with every fault on the way as a message that the user can read. */
+export async function* readSse(chunks: AsyncIterable<Uint8Array>, { name, signal }: Pick<Options, 'name' | 'signal'>): AsyncGenerator<unknown> {
+  try {
+    yield* parseSse(chunks)
+  } catch (error) {
+    if (signal.aborted || error instanceof ProviderError) throw error
+    throw brokenOff(name)
+  }
 }

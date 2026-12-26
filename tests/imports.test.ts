@@ -6,6 +6,7 @@ import { PARSERS } from '../src/main/services/collections'
 import { exportModel, measure } from '@/features/forge/export'
 import { weld } from '@/features/stage/weld'
 import { gather } from '@/lib/models/gather'
+import { toClose } from '@/lib/models/idle'
 import { loadModel } from '@/lib/models/load'
 import { dress, fieldsOf } from '@/lib/models/materials'
 import type { Model } from '@/lib/models/model'
@@ -270,3 +271,16 @@ describe('spoken instructions', () => {
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run))
 vi.stubGlobal('window', { jay: { assets: {} } })
+
+describe('models nobody looks at any more', () => {
+  const minute = 60_000
+  const open = (id: string, triangles: number, at: number) => ({ id, triangles, at })
+
+  it('are closed when they take too much room, the oldest first', () => {
+    const all = [open('old', 1_500_000, 0), open('new', 1_000_000, 5 * minute), open('small', 1000, 4 * minute)]
+    expect(toClose(all, new Set(), 10 * minute)).toEqual(['old'])
+    expect(toClose(all, new Set(['old']), 10 * minute)).toEqual([])
+    expect(toClose(all, new Set(), 0.5 * minute)).toEqual([])
+    expect(toClose([open('big', 1_900_000, 0)], new Set(), 10 * minute)).toEqual([])
+  })
+})

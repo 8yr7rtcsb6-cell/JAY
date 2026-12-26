@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+'use strict'
+/**
+ * Stands in for Wine while the Windows installer is built. electron-builder wants to run the first, empty installer
+ * once, only to get the uninstaller out of it. Its own reader does the same without running a Windows program.
+ */
+const { basename, dirname, join } = require('node:path')
+const { UninstallerReader } = require('../../node_modules/app-builder-lib/out/targets/nsis/nsisUtil.js')
+
+const installer = process.argv[2]
+UninstallerReader.exec(installer, join(dirname(installer), `${basename(installer, 'exe')}__uninstaller.exe`)).catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

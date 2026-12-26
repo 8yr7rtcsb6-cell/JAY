@@ -110,6 +110,29 @@ describe('cloud adapters', () => {
     }
   })
 
+  it.each(Object.keys(KEYS) as (keyof typeof KEYS)[])('says so when a reply from %s breaks off', async (id) => {
+    const first = {
+      anthropic: claudeEvents('end_turn').slice(0, 3),
+      google: [{ candidates: [{ content: { parts: [{ text: 'Half' }] } }] }]
+    } as Partial<Record<keyof typeof KEYS, object[]>>
+    const events = first[id] ?? [{ choices: [{ delta: { content: 'Half' } }] }]
+    // Ended early without a word, and torn off in the middle.
+    mockFetch(() => sse(events, id === 'anthropic'))
+    await expect(collect(id)).rejects.toThrow('isn’t complete')
+    mockFetch(() => {
+      const text = events.map((event) => `event: ${'type' in event ? String(event.type) : 'x'}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+      let sent = false
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (sent) controller.error(new TypeError('terminated'))
+          else controller.enqueue(new TextEncoder().encode(text))
+          sent = true
+        }
+      }), { headers: { 'Content-Type': 'text/event-stream' } })
+    })
+    await expect(collect(id)).rejects.toThrow('isn’t complete')
+  })
+
   it('talks to Claude', async () => {
     const calls = mockFetch(() => sse(claudeEvents('end_turn'), true))
     expect(await collect('anthropic')).toEqual({

@@ -12,7 +12,9 @@ export function ModelPreview({ asset }: { asset: Asset }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const opened = useAssets((state) => state.opened[id])
   const model = opened?.status === 'ready' ? opened.model : null
-  useEffect(() => void useAssets.getState().ensure(id), [id])
+  // Opened again when it was closed to save memory.
+  const closed = opened === undefined
+  useEffect(() => void useAssets.getState().ensure(id), [id, closed])
 
   useEffect(() => {
     const canvas = canvasRef.current

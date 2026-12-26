@@ -41,6 +41,10 @@ export function httpError(name: string, status: number, detail: string, key: str
 export const unreachable = (name: string): ProviderError =>
   new ProviderError('failed', `Could not reach ${name}. Check your internet connection.`)
 
+/** The connection ended before the reply did. Half an answer must never pass for a whole one. */
+export const brokenOff = (name: string): ProviderError =>
+  new ProviderError('failed', `The connection to ${name} broke off, so this reply isn’t complete. Try again.`)
+
 export const declined = (name: string): ProviderError =>
   new ProviderError('failed', `${name} declined to answer this. Rephrase it, or try another model.`)
 

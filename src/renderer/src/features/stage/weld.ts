@@ -18,9 +18,15 @@ export function weld(source: BufferGeometry): BufferGeometry {
   const cells = new Int32Array(position.count * 3)
   const unique = new Uint32Array(position.count)
   let count = 0
+  // Imported bodies are plain lists of numbers. Reading those directly takes half the time.
+  const plain = position instanceof BufferAttribute && position.itemSize === 3 && !position.normalized ? position.array : null
   for (let index = 0; index < position.count; index++) {
-    const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)]
-    const [a, b, c] = [Math.round(x * grid), Math.round(y * grid), Math.round(z * grid)]
+    const x = plain?.[index * 3] ?? position.getX(index)
+    const y = plain?.[index * 3 + 1] ?? position.getY(index)
+    const z = plain?.[index * 3 + 2] ?? position.getZ(index)
+    const a = Math.round(x * grid)
+    const b = Math.round(y * grid)
+    const c = Math.round(z * grid)
     let slot = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) & (size - 1)
     let found = table[slot] ?? -1
     while (found >= 0 && (cells[found * 3] !== a || cells[found * 3 + 1] !== b || cells[found * 3 + 2] !== c)) {
@@ -30,8 +36,13 @@ export function weld(source: BufferGeometry): BufferGeometry {
     if (found < 0) {
       found = count++
       table[slot] = found
-      cells.set([a, b, c], found * 3)
-      places.set([x, y, z], found * 3)
+      const at = found * 3
+      cells[at] = a
+      cells[at + 1] = b
+      cells[at + 2] = c
+      places[at] = x
+      places[at + 1] = y
+      places[at + 2] = z
     }
     unique[index] = found
   }

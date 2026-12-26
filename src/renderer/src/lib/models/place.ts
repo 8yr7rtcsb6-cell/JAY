@@ -11,6 +11,11 @@ const COMFORTABLE = { min: 10, max: 250, instead: 100 }
 /** From here on, finding what is under a fingertip needs an index. */
 const MANY_TRIANGLES = 5000
 
+const whenIdle = (work: () => void): void => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(work, { timeout: 2000 })
+  else work()
+}
+
 /** From the file's units and up axis to millimetres with Y up. */
 const conversion = ({ scale, up }: Pick<MeshSource, 'scale' | 'up'>): Matrix4 =>
   new Matrix4()
@@ -39,7 +44,9 @@ export function bake(geometry: BufferGeometry, source: Pick<MeshSource, 'scale' 
   baked.computeBoundingBox()
   baked.computeBoundingSphere()
   if ((baked.index?.count ?? baked.getAttribute('position').count) / 3 > MANY_TRIANGLES) {
-    baked.boundsTree = new MeshBVH(baked)
+    // Later, so that a large body appears first. Until then picking works too, only slower. `indirect`
+    // leaves the order of the triangles alone, because by then they are with the graphics card.
+    whenIdle(() => (baked.boundsTree = new MeshBVH(baked, { indirect: true })))
   }
   return baked
 }

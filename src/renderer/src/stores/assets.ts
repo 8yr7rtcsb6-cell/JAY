@@ -10,6 +10,7 @@ import { reveal } from '@/features/stage/ViewControls'
 import type { Picked, Problem } from '@/lib/models/gather'
 import { gather } from '@/lib/models/gather'
 import { loadModel } from '@/lib/models/load'
+import { release, toClose } from '@/lib/models/idle'
 import { ModelError, type Model } from '@/lib/models/model'
 import { bake, fitFor, objectsFor, realSize } from '@/lib/models/place'
 import { takePreview } from '@/lib/models/preview'
@@ -50,6 +51,8 @@ const STEP_FILES = ['step', 'stp']
 
 const waiting = new Map<string, Promise<Model | null>>()
 const baked = new Map<string, BufferGeometry>()
+/** When each open model was last asked for. */
+const asked = new Map<string, number>()
 
 const messageOf = (error: unknown): string => {
   if (error instanceof ModelError) return error.message
@@ -74,7 +77,36 @@ function spotBeside(objects: SceneObject[], asset: Asset): [x: number, z: number
 const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30))
 
 export const useAssets = create<AssetsState>()((set, get) => {
-  const keep = (id: string, state: Opened): void => set({ opened: { ...get().opened, [id]: state } })
+  const keep = (id: string, state: Opened): void => {
+    asked.set(id, Date.now())
+    set({ opened: { ...get().opened, [id]: state } })
+    if (state.status === 'ready') tidy()
+  }
+  const close = (ids: string[]): void => {
+    if (ids.length === 0) return
+    const opened = { ...get().opened }
+    for (const id of ids) {
+      const state = opened[id]
+      if (state?.status === 'ready') release(state.model)
+      delete opened[id]
+      asked.delete(id)
+      for (const [key, geometry] of baked) {
+        if (!key.startsWith(`${id} `)) continue
+        geometry.dispose()
+        baked.delete(key)
+      }
+    }
+    set({ opened })
+  }
+  /** Without this, every model anyone looks at would stay in memory until JAY closes. */
+  const tidy = (): void => {
+    const { past, future, objects } = useStudio.getState()
+    const inUse = assetsIn([...past, ...future, { objects }])
+    const open = Object.entries(get().opened).flatMap(([id, state]) =>
+      state?.status === 'ready' ? [{ id, triangles: state.model.triangles, at: asked.get(id) ?? 0 }] : []
+    )
+    close(toClose(open, inUse, Date.now()))
+  }
   const unwrap = <T>(reply: AssetReply<T>): T => {
     if (!reply.ok) throw new ModelError(reply.message)
     return reply.value
@@ -173,7 +205,10 @@ export const useAssets = create<AssetsState>()((set, get) => {
 
     ensure: (id) => {
       const now = get().opened[id]
-      if (now?.status === 'ready') return Promise.resolve(now.model)
+      if (now?.status === 'ready') {
+        asked.set(id, Date.now())
+        return Promise.resolve(now.model)
+      }
       const running = waiting.get(id)
       if (running) return running
       const asset = get().assets.find((entry) => entry.id === id)
@@ -261,9 +296,7 @@ export const useAssets = create<AssetsState>()((set, get) => {
 
     remove: async (id) => {
       get().hydrate(await window.jay.assets.remove(id))
-      const { [id]: _, ...opened } = get().opened
-      set({ opened })
-      for (const key of [...baked.keys()]) if (key.startsWith(id)) baked.delete(key)
+      close([id])
     }
   }
 })
@@ -293,9 +326,11 @@ export const showsDesign = (objects: SceneObject[], assets: Asset[], design: str
 /** Models some project shows, or that undoing would bring back. */
 function usedAssets(): Set<string> {
   const { past, future, objects } = useStudio.getState()
-  const scenes = [...past, ...future, { objects }, ...useProjects.getState().projects]
-  return new Set(scenes.flatMap((scene) => scene.objects.flatMap(({ source }) => (source ? [source.asset] : []))))
+  return assetsIn([...past, ...future, { objects }, ...useProjects.getState().projects])
 }
+
+const assetsIn = (scenes: { objects: SceneObject[] }[]): Set<string> =>
+  new Set(scenes.flatMap(({ objects }) => objects.flatMap(({ source }) => (source ? [source.asset] : []))))
 
 /** Hides what was deleted, unless an older version that is open again shows it. */
 export function shownAssets(assets: Asset[]): Asset[] {

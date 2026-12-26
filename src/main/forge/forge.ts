@@ -472,26 +472,37 @@ export function createForge(options: ForgeOptions): Forge {
         return data
       }
       if (action === 'press' || action === 'release') throw new ForgeError('JAY can’t press or release a real emergency stop. Use the one on the machine.')
-      const name = (await look(machine)).work?.name ?? ''
-      if (action === 'resume') {
-        // Going on moves the machine again, so it needs the same yes as a start.
-        quiet(id)
-        starting.add(id)
+      if (action !== 'resume') {
+        // Sent at once. A machine that answers slowly mustn’t keep a stop waiting for the name of its job.
+        const job = known.get(id)?.work?.name ?? ''
         try {
-          await expectState(machine, 'paused')
-          await askPerson(
-            machine,
-            { title: `Let ${machine.name} go on?`, detail: [where(machine), `Job: ${name || 'unknown'}`, '', 'The machine will move again. Make sure nobody is reaching into it.'].join('\n'), yes: 'Go on' },
-            name,
-            ''
-          )
-          await expectState(machine, 'paused')
-          await linkOf(machine).resume()
-        } finally {
-          starting.delete(id)
+          await linkOf(machine)[action]()
+        } catch (error) {
+          await write(machine, job, '', 'failed')
+          if (!(error instanceof ForgeError)) throw error
+          throw new ForgeError(`${machine.name} didn’t confirm that it ${action === 'stop' ? 'stopped' : 'paused'}. Use the stop on the machine itself. (${error.message})`)
         }
-      } else await linkOf(machine)[action]()
-      await write(machine, name, '', ({ pause: 'paused', resume: 'resumed', stop: 'stopped' } as const)[action])
+        await write(machine, job, '', action === 'stop' ? 'stopped' : 'paused')
+        return data
+      }
+      const name = (await look(machine)).work?.name ?? ''
+      // Going on moves the machine again, so it needs the same yes as a start.
+      quiet(id)
+      starting.add(id)
+      try {
+        await expectState(machine, 'paused')
+        await askPerson(
+          machine,
+          { title: `Let ${machine.name} go on?`, detail: [where(machine), `Job: ${name || 'unknown'}`, '', 'The machine will move again. Make sure nobody is reaching into it.'].join('\n'), yes: 'Go on' },
+          name,
+          ''
+        )
+        await expectState(machine, 'paused')
+        await linkOf(machine).resume()
+      } finally {
+        starting.delete(id)
+      }
+      await write(machine, name, '', 'resumed')
       return data
     },
     setPace(id, pace) {

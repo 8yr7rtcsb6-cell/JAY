@@ -1,5 +1,5 @@
 import type { ChatTurn } from '@shared/types'
-import { declined, httpError, lengthNote } from './errors'
+import { brokenOff, declined, httpError, lengthNote } from './errors'
 import { errorDetail, readSse, request } from './http'
 import type { CloudAdapter, ListedModel, Rates, TokenUsage } from './types'
 
@@ -152,7 +152,7 @@ export function createOpenAiCompatibleAdapter(options: Options): CloudAdapter {
       let hasText = false
       let finish: string | null = null
       // Token counts arrive after the finish reason, so the stream is read to its end.
-      for await (const event of readSse(response.body)) {
+      for await (const event of readSse(response.body, { name, signal })) {
         const { choices, usage, error } = event as ChatChunk
         if (error) throw httpError(name, 500, errorDetail(event), key)
         if (usage) onUsage(readUsage(usage))
@@ -164,6 +164,7 @@ export function createOpenAiCompatibleAdapter(options: Options): CloudAdapter {
         }
         finish = choice?.finish_reason ?? finish
       }
+      if (finish === null && !signal.aborted) throw brokenOff(name)
       if (finish === 'content_filter') throw declined(name)
       if (finish === 'length') yield lengthNote(name, hasText)
     }

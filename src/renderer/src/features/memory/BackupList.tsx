@@ -43,7 +43,7 @@ export function BackupList({ overview: { backups }, onChange }: Props): React.JS
   return (
     <>
       <p className="mb-4 max-w-prose text-mute">
-        JAY makes a backup every day and keeps seven days and four weeks. Those are on the same disk and don’t hold 3D model files. For another disk or computer, save a full backup. All of them are encrypted, and a full backup opens with the password or recovery code you have when you make it.
+        JAY makes a backup every hour while you work, and keeps the last one of seven days and of four weeks. Those are on the same disk and don’t hold 3D model files. For another disk or computer, save a full backup. All of them are encrypted, and a full backup opens with the password or recovery code you have when you make it.
       </p>
       <div className="mb-5 flex flex-wrap gap-2">
         <Button disabled={busy !== null} onClick={() => void run('Making a backup', () => tell(library.backUp(), 'Backed up.'))}>

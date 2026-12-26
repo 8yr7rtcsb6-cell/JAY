@@ -1,0 +1,11 @@
+JAY Mark I, version 0.1.0, public beta
+
+JAY's own code is under the MIT licence. This installer also contains eSpeak NG,
+so as a whole it comes under the GNU General Public License, version 3 or later.
+You may use, copy, change and pass it on. The full texts, and the licences of
+everything else inside, are in the folder "resources\docs" after installation.
+
+This is a test version. It comes without any warranty. It is not signed, and
+nobody has checked its security independently. It has never been tried with a
+physical machine. Never leave a running machine alone, and keep its own
+emergency stop within reach.

@@ -250,8 +250,8 @@ describe('staying on this computer', () => {
     // From 1.0.0 on, MediaPipe reports usage to Google and has no switch for it. See CLAUDE.md.
     const code = readFileSync('node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', 'utf8')
     expect(code).not.toMatch(/https?:\/\//)
-    const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> }
-    expect(dependencies['@mediapipe/tasks-vision']).toBe('0.10.35')
+    const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { devDependencies: Record<string, string> }
+    expect(devDependencies['@mediapipe/tasks-vision']).toBe('0.10.35')
   })
 
   it('comes with the model it says it does', () => {

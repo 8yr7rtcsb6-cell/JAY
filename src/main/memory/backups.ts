@@ -9,7 +9,8 @@ import { belongsTo, DamagedError, LibraryError, openDatabase, resealDatabase, SE
 import { OLD_FOLDER } from './oldFiles'
 import { oldBackups } from './versions'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
 /** Copies nobody asked for, kept for a while in case something went wrong. */
 const ASIDE_DAYS = 30
 const NAME = /^(\d{13})-(auto|manual|before|damaged)\.db$/
@@ -30,7 +31,7 @@ export interface Backups {
   remove: (name: string) => Promise<void>
   removeAll: () => Promise<void>
   /** Makes the automatic backup when it is due, and lets go of old ones. */
-  tend: (db: () => Promise<void>) => Promise<void>
+  tend: (makeOne: () => Promise<void>, changed: boolean) => Promise<boolean>
 }
 
 export async function createBackups(library: string, safe: Safe, now: () => number): Promise<Backups> {
@@ -210,13 +211,16 @@ export async function createBackups(library: string, safe: Safe, now: () => numb
       await rm(oldFolder, { recursive: true, force: true })
       await mkdir(folder, { recursive: true, mode: 0o700 })
     },
-    async tend(makeOne) {
+    async tend(makeOne, changed) {
       const all = await list()
       const newest = all.find(({ kind }) => kind === 'auto')
-      if (!newest || now() - newest.at > 0.8 * DAY_MS || newest.at > now()) await makeOne()
+      // Every hour while something changes, so a damaged disk costs an hour and not a day. One per day is kept.
+      const due = !newest || newest.at > now() || now() - newest.at > (changed ? 0.8 * HOUR_MS : 0.8 * DAY_MS)
+      if (due) await makeOne()
       const automatic = (await list()).filter(({ kind }) => kind === 'auto')
       const aside = all.filter(({ kind, at }) => ['before', 'damaged', 'old'].includes(kind) && now() - at > ASIDE_DAYS * DAY_MS)
       for (const name of [...oldBackups(automatic, now()), ...aside.map((entry) => entry.name)]) await remove(name)
+      return due
     }
   }
 }

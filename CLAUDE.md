@@ -13,6 +13,8 @@ People can also connect paid services (Claude, ChatGPT, Gemini and others) with 
 - `npm test`: unit tests. One file: `npx vitest run tests/history.test.ts`
 - `npm run typecheck`
 - `npm run prices`: refresh the bundled price list for cloud models
+- `npm run licences`: write `docs/THIRD_PARTY.md` anew, after every change to the dependencies
+- `npm run package -- linux-x64 win32-x64`: build installers into `dist/`, after `npm run build`
 
 Run `npm run build` and `npm test` before calling work finished. For visual changes, launch the app and look.
 JAY turns on Chromium's sandbox for every process, and that refuses to run as root. In a container, launch it as an ordinary user with `xvfb-run -a npm run dev`. Never add `--no-sandbox`.
@@ -59,6 +61,9 @@ resources/voice/  Bundled wake word and speech detection models, see its NOTICE.
 resources/hands/  Bundled hand model, see its NOTICE.md
 resources/engineering/  The Python workers that run inside FreeCAD and Blender
 supabase/migrations/  The database: the cloud copy, and who may do what in JAY's administration
+docs/           What users read. Also shown in Settings → About and help
+packaging/      electron-builder with its own packages, icon and licence text
+scripts/        Prices, licences and installers
 tests/          Vitest
 ```
 
@@ -104,6 +109,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 - **Order is a contract.** A scene object of kind `mesh` points to `source: { asset, mesh, scale, up }`, and `mesh` is a position in what `normalise` returns. Changing which bodies it returns, or their order, breaks saved projects.
 - `bake` turns a body into millimetres with Y up, so an imported object has scale 1 like a shape, and the gizmo, hands and inspector need no special case. Ask `geometryOf` and `sizeOf` in `stage/body.ts`, and `isSolid`. `isShape` means built-in shapes only.
 - An object stores only the material fields the panel shows. `dress` puts them on a copy of the file's material, which keeps textures and the rest.
+- Models nothing shows any more are closed beyond 2 million triangles (`lib/models/idle.ts`). Always go through `ensure`, which opens them again.
 - Large bodies have a search tree (`three-mesh-bvh`), because hand tracking looks for objects many times a second.
 
 ### CAD and Blender
@@ -128,6 +134,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 - **Never clear what stopped a machine.** No code for resetting a fault, unlocking a protective stop, releasing brakes, homing, powering on or restarting firmware. Faults are shown with words that send the user to the machine. Never call Pause or Stop an emergency stop. The simulator has one, because it is the machine.
 - **Trust the file, not its maker.** `readGcode` reads every line of every file, also OrcaSlicer's and JAY's own, and `rules.ts` refuses codes that change limits, settings or run other files. Unknown codes are shown to the user. Refuse a line that can't be read rather than skip it.
 - A file belongs to one machine and is stored with its SHA-256. `layers` and `carry` files are `simulationOnly`.
+- **Pause and Stop are sent first**, before anything else is asked or written. If one fails, the message sends the user to the machine.
 - Every link in `forge/links/` uploads without starting, checks what the machine has ready, then starts. States that aren't known are never `idle`. A machine that is still pausing is `busy`, because OctoPrint ignores being told to go on.
 - `http.ts` reaches only addresses on the user's own network, checked after looking up the name, and follows no redirects.
 - A camera is allowed for one exact address, and changing the machine's address takes that and the key away. Pictures go to the window only.
@@ -155,6 +162,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 - Through Ollama, JAY only offers models that chat on this computer. `ollama.ts` hides cloud models and embedding models, and `isModelName` refuses cloud names. Keep it that way.
 - `assistant/downloads.ts` runs one download at a time through Ollama. A cancelled download continues where it stopped.
 - `Try again` replaces the last exchange, so it also works for comparing models.
+- **Half a reply is an error.** Every backend must see the service's own end mark, or throw `brokenOff`. Test a new one with a stream that just stops.
 
 ### Modes
 
@@ -359,6 +367,19 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 - See JAY as it will be: `JAY_PREVIEW_PLAN=community npm run dev` (or `professional`). It does nothing in a packaged app.
 - This is a fence, not a safe: the source is open and runs on the user's computer, so anyone can take the check out. Don't add obfuscation.
 
+### Releases
+
+This is **JAY Mark I, version 0.1.0**, the first public beta. The number is in `package.json`, the name in `shared/about.ts`.
+
+- **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
+- **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
+- **`scripts/package.mjs`** installs exactly the locked packages for the target into `dist/stage/<target>`, without install scripts. Fuses are set in `packaging/builder.cjs`. They also stop Playwright, so test a shipped build through `--remote-debugging-port`.
+- **No AppImage:** it adds `--no-sandbox` by itself where a system limits user namespaces.
+- **Native files** can't be opened inside the archive. Ask `unpacked()` in `services/resources.ts` for their place, and list them in `asarUnpack`.
+- **The Windows uninstaller** is taken out by `packaging/uninstaller/bin/wine`, which isn't Wine but electron-builder's own reader.
+- **Licence:** JAY is MIT, but the voices contain eSpeak NG, so installers are GPL-3.0 as a whole. Selling a closed version would mean replacing them first.
+- An installed JAY has no source, so ULTRON only watches and recovers there. Its data folder is `JAY`, that of a JAY from source `jay`.
+
 ### Recipes
 
 - **A premium feature:** add a row to `PREMIUM` in `shared/plans.ts` (`ready: false` until it exists), call `plan.require('id')` in the main process where it starts, put a `PlanNote` beside its control, and add it to `tests/plans.test.ts`. Try it with `JAY_PREVIEW_PLAN=community`.
@@ -379,7 +400,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 - **New IPC call:** add the channel and type in `src/shared/ipc.ts`, expose it in the preload, validate its input in `ipc/validate.ts`, register it in `registerHome` in `ipc/register.ts`, so it exists only while someone is signed in. Only what the sign-in screen needs goes elsewhere.
 - **New file JAY keeps:** put it in the account's folder and write it through `Safe`. Add a test that looks for its text on the disk.
 - **New security event:** add it to `EVENTS` in `shared/security.ts` and record it where it happens. Never put a password, key, code or anyone's work in it.
-- **New voice:** add it to `PIPER_VOICES` in `shared/voice.ts` and its pinned files to `voice/files.ts`, credit it in the README, then listen to it.
+- **New voice:** add it to `PIPER_VOICES` in `shared/voice.ts` and its pinned files to `voice/files.ts`, credit it in `packaging/third-party.md`, then listen to it.
 - **New kind of saved work:** add it to `Library` in `shared/types.ts`, a check to `services/collections.ts`, its title, text and files to `memory/records.ts`, its name to `KIND_NAMES`, and a form to `memory/exporting.ts`.
 - **New setting:** `Settings` type, `DEFAULT_SETTINGS`, `parseSettingsPatch`, then its page in `features/settings/`.
 
@@ -407,7 +428,7 @@ Everyone opens JAY with an account on this computer. The first one is the admini
 - **The log** (`log.ts`) holds 2,000 events and keeps alerts longest. A changed log is set aside and reported.
 - **Security page:** `checks.ts` measures each line when the page opens. Never show a check that wasn't made.
 - **Limits, say them honestly:** whoever controls the computer's own user account can change the program or put accounts of their own in place, though never read existing work without its password. Text of a password can't be wiped from JavaScript's memory. Files saved out of JAY are readable unless they are backups.
-- **Before selling JAY:** sign and notarise the builds, set Electron's fuses (no `RunAsNode`, no Node options or inspect, ASAR integrity, only load from ASAR), and have someone outside test it.
+- **Before selling JAY:** sign and notarise the builds, solve the GPL question under Releases, and have someone outside test it. Electron's fuses are set.
 
 Tests: `security.test.ts` (accounts, roles, recovery, tampering), `shell.test.ts` (window, protocol, IPC gate), and a search for readable text on the disk in `library.test.ts`. Run `npm audit` with every new dependency.
 

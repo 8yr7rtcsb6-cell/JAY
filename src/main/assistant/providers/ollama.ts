@@ -24,6 +24,7 @@ interface TagsResponse {
 }
 
 interface PullChunk {
+  status?: string
   digest?: string
   total?: number
   completed?: number
@@ -31,6 +32,8 @@ interface PullChunk {
 
 interface ChatChunk {
   message?: { content?: string }
+  /** Only the last piece of a reply has this. */
+  done?: boolean
 }
 
 /** Leaves out cloud models, which would send chats away, and models that only make embeddings. */
@@ -53,6 +56,9 @@ async function readError(response: Response): Promise<string> {
   return body?.error ?? `Ollama answered with HTTP ${response.status}`
 }
 
+/** Ollama ended, or was closed, before it was done. Half an answer must never pass for a whole one. */
+const brokenOff = (): ProviderError => new ProviderError('failed', 'Ollama stopped before it was done, so this isn’t complete. It may have run out of memory or been closed. Try again.')
+
 /** Talks to Ollama's HTTP API. https://docs.ollama.com/api */
 export function createOllamaProvider(getSettings: () => Settings): ChatProvider {
   /** Sends a request and yields each JSON line of the answer. */
@@ -68,15 +74,24 @@ export function createOllamaProvider(getSettings: () => Settings): ChatProvider 
       })
     } catch (error) {
       if (signal.aborted) throw error
+      const cause = error instanceof Error && error.cause instanceof Error ? error.cause : null
+      if (cause && 'code' in cause && cause.code === 'UND_ERR_HEADERS_TIMEOUT') {
+        throw new ProviderError('failed', 'Ollama didn’t begin to answer within five minutes. This model may be too large for this computer. Try a smaller one.')
+      }
       throw new ProviderError('offline', `Could not reach Ollama at ${endpoint}.`)
     }
     if (!response.ok || !response.body) {
       throw new ProviderError('failed', await readError(response))
     }
-    for await (const chunk of readNdjson(response.body)) {
-      const { error } = chunk as { error?: string }
-      if (error) throw new ProviderError('failed', error)
-      yield chunk
+    try {
+      for await (const chunk of readNdjson(response.body)) {
+        const { error } = chunk as { error?: string }
+        if (error) throw new ProviderError('failed', error)
+        yield chunk
+      }
+    } catch (error) {
+      if (signal.aborted || error instanceof ProviderError) throw error
+      throw brokenOff()
     }
   }
 
@@ -133,17 +148,22 @@ export function createOllamaProvider(getSettings: () => Settings): ChatProvider 
       // Numbers have to be right, not varied.
       const all = format ? { ...options, temperature: 0 } : options
       const body = { model, messages, stream: true, ...(all ? { options: all } : {}), ...(think === false ? { think } : {}), ...(format ? { format } : {}) }
+      let ended = false
       for await (const chunk of post('/api/chat', body, signal)) {
-        const { message } = chunk as ChatChunk
+        const { message, done } = chunk as ChatChunk
         if (message?.content) yield message.content
+        ended = done === true
       }
+      if (!ended && !signal.aborted) throw brokenOff()
     },
 
     async *pull(model, signal) {
       // A model is several files, and each reports its own progress.
       const files = new Map<string, PullProgress>()
+      let ended = false
       for await (const chunk of post('/api/pull', { model, stream: true }, signal)) {
-        const { digest, total, completed = 0 } = chunk as PullChunk
+        const { status, digest, total, completed = 0 } = chunk as PullChunk
+        ended = status === 'success'
         if (!digest || !total) continue
         files.set(digest, { completed, total })
         const all = [...files.values()]
@@ -152,6 +172,7 @@ export function createOllamaProvider(getSettings: () => Settings): ChatProvider 
           total: all.reduce((sum, file) => sum + file.total, 0)
         }
       }
+      if (!ended && !signal.aborted) throw brokenOff()
     }
   }
 }

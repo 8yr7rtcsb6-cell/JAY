@@ -1,4 +1,4 @@
-import { declined, httpError, lengthNote } from './errors'
+import { brokenOff, declined, httpError, lengthNote } from './errors'
 import { errorDetail, readSse, request } from './http'
 import type { CloudAdapter } from './types'
 
@@ -81,7 +81,7 @@ export function createGeminiAdapter(): CloudAdapter {
       if (!response.body) return
       let hasText = false
       let finish = ''
-      for await (const event of readSse(response.body)) {
+      for await (const event of readSse(response.body, { name: NAME, signal })) {
         const { candidates, promptFeedback, usageMetadata, error } = event as GeminiChunk
         if (error) throw httpError(NAME, 500, errorDetail(event), key)
         if (usageMetadata) {
@@ -102,6 +102,7 @@ export function createGeminiAdapter(): CloudAdapter {
         }
         finish = candidate?.finishReason ?? finish
       }
+      if (!finish && !signal.aborted) throw brokenOff(NAME)
       if (DECLINED.has(finish)) throw declined(NAME)
       if (finish === 'MAX_TOKENS') yield lengthNote(NAME, hasText)
     }

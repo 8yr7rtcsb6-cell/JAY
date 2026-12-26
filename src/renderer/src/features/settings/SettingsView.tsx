@@ -8,6 +8,7 @@ import { ResolutionSelect } from '@/features/vision/CameraControls'
 import { useCloud } from '@/stores/cloud'
 import { useSystem } from '@/stores/system'
 import { useUi, type SettingsTab } from '@/stores/ui'
+import { About } from './About'
 import { CloudCopySettings } from './CloudCopySettings'
 import { CameraTest, MicrophoneTest } from './DeviceTests'
 import { DeviceField, EndpointField, Group } from './fields'
@@ -29,7 +30,7 @@ const TABS: { group: string; tabs: { id: SettingsTab; label: string }[] }[] = [
   { group: 'Devices', tabs: [{ id: 'voice', label: 'Voice' }, { id: 'camera', label: 'Camera' }, { id: 'hands', label: 'Gestures' }, { id: 'machines', label: 'Machines' }, { id: 'tools', label: 'Engineering' }] },
   { group: 'Interface', tabs: [{ id: 'look', label: 'Appearance' }, { id: 'quality', label: '3D quality' }, { id: 'shortcuts', label: 'Shortcuts' }] },
   { group: 'Data', tabs: [{ id: 'memory', label: 'Memory' }, { id: 'copy', label: 'Cloud copy' }, { id: 'privacy', label: 'Privacy' }] },
-  { group: 'JAY', tabs: [{ id: 'security', label: 'Your account' }, { id: 'plans', label: 'Online account and plans' }] }
+  { group: 'JAY', tabs: [{ id: 'security', label: 'Your account' }, { id: 'plans', label: 'Online account and plans' }, { id: 'about', label: 'About and help' }] }
 ]
 const ALL = TABS.flatMap(({ tabs }) => tabs)
 
@@ -117,6 +118,8 @@ function Content({ tab }: { tab: SettingsTab }): React.JSX.Element {
       return <PrivacySettings />
     case 'plans':
       return <PlanSettings />
+    case 'about':
+      return <About />
     case 'security':
       return <SecuritySettings />
     case 'shortcuts':

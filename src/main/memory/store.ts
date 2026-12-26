@@ -53,6 +53,8 @@ export interface LibraryStore {
   /** Everything as it is now, without what is in the bin. */
   all: () => Library & { folders: Folder[]; filing: Record<string, string> }
   backUp: (kind: Backup['kind']) => Promise<void>
+  /** Makes the automatic backup when one is due, and lets old ones go. */
+  tend: () => Promise<void>
   /** Writes a sound copy of the database to a new file. */
   copyTo: (file: string) => Promise<void>
   /** Makes this file the library. What is there now is backed up first. `own` is the key of the account it came from. */
@@ -219,6 +221,10 @@ export async function createLibraryStore(folder: string, safe: Safe, now: () => 
     run('INSERT INTO folders VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, place = excluded.place', id, seal.closeText(name, PLACES.folder(id)), place)
   const filing = (): Record<string, string> =>
     Object.fromEntries(many<{ id: string; folder: string }>('SELECT id, folder FROM items WHERE folder IS NOT NULL').map(({ id, folder: place }) => [id, place]))
+
+  /** Rows written since the library was opened. A new session starts at zero, so its first backup counts as due. */
+  const written = (): unknown => db.prepare('SELECT total_changes() AS n').get()?.['n']
+  let backedUp: unknown = null
 
   /** Takes over what can still be read from a damaged file, as long as it is newer than what is here. */
   const rescue = (damaged: string): number => {
@@ -480,6 +486,10 @@ export async function createLibraryStore(folder: string, safe: Safe, now: () => 
     },
     all: () => ({ ...library(), folders: folders(), filing: filing() }),
     backUp: (kind) => backups.make(db, kind),
+    async tend() {
+      const changes = written()
+      if (await backups.tend(() => backups.make(db, 'auto'), changes !== backedUp)) backedUp = changes
+    },
     copyTo: (target) => backups.copy(db, target),
     async replaceWith(source, own) {
       // Checked in full before anything here is touched.

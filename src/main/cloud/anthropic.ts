@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { declined, httpError, lengthNote, unreachable } from './errors'
+import { ProviderError } from '../assistant/providers/types'
+import { brokenOff, declined, httpError, lengthNote, unreachable } from './errors'
 import { errorDetail } from './http'
 import type { ChatTurn } from '@shared/types'
 import type { CloudAdapter, TokenUsage } from './types'
@@ -38,7 +39,7 @@ function toProviderError(error: unknown, key: string, signal: AbortSignal): unkn
   if (error instanceof Anthropic.APIError) {
     return httpError(NAME, error.status ?? 500, errorDetail(error.error), key)
   }
-  return error
+  return error instanceof ProviderError ? error : brokenOff(NAME)
 }
 
 export function createAnthropicAdapter(): CloudAdapter {
@@ -66,11 +67,14 @@ export function createAnthropicAdapter(): CloudAdapter {
     async *stream({ key, model, system, turns, maxTokens, signal, onUsage }) {
       let usage: TokenUsage = { input: 0, cached: 0, cacheWrite: 0, output: 0 }
       let hasText = false
+      let ended = false
+      let begun = false
       try {
         const events = await createClient(key).messages.create(
           { model, system, messages: turns.map(toMessage), max_tokens: maxTokens, stream: true },
           { signal }
         )
+        begun = true
         for await (const event of events) {
           if (event.type === 'message_start') {
             const { input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens } =
@@ -86,13 +90,16 @@ export function createAnthropicAdapter(): CloudAdapter {
             usage = { ...usage, output: event.usage.output_tokens }
             onUsage(usage)
             const reason = event.delta.stop_reason
+            ended = reason !== null
             if (reason === 'refusal') throw declined(NAME)
             if (reason === 'max_tokens' || reason === 'model_context_window_exceeded') {
               yield lengthNote(NAME, hasText)
             }
           }
         }
+        if (!ended && !signal.aborted) throw brokenOff(NAME)
       } catch (error) {
+        if (begun && !signal.aborted && error instanceof Anthropic.APIConnectionError) throw brokenOff(NAME)
         throw toProviderError(error, key, signal)
       }
     }

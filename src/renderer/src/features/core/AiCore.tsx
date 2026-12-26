@@ -18,6 +18,11 @@ const LOOKS: Record<CoreMode, CoreLook> = {
 }
 const LOOK_KEYS = ['speed', 'energy', 'glow', 'listening', 'thinking', 'speaking'] as const
 
+/** Milliseconds between two pictures while nothing happens. The slow drift looks the same, for a fraction of the work. */
+const REST_MS = { focused: 1000 / 30, elsewhere: 1000 / 15 }
+/** Timers and screens are never exact, so a picture may come this much early. */
+const EARLY_MS = 4
+
 /** Stands in for a live voice when the user prefers less motion. */
 const CALM_TRACE = Array.from({ length: TRACE_LENGTH }, (_, index) => (index % 6 === 0 ? 0.45 : 0.12))
 
@@ -39,7 +44,9 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
     const trace = new Array<number>(TRACE_LENGTH).fill(0)
     const shape = new Float32Array(1024)
     const frame: CoreFrame = {
-      ...LOOKS[modeRef.current],
+      // It wakes up: dark at first, then the light and the arcs come in.
+      ...LOOKS.offline,
+      glow: 0,
       phase: 0,
       pulse: 0,
       cpu: 0,
@@ -50,11 +57,16 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
     }
     let previous = performance.now()
     let request = 0
+    /** What the last still picture showed. */
+    let shown = ''
 
     const draw = (now: number): void => {
+      request = requestAnimationFrame(draw)
+      const still = isCalm()
+      const atRest = (modeRef.current === 'idle' || modeRef.current === 'offline') && frame.pulse < 0.01 && Math.abs(LOOKS[modeRef.current].glow - frame.glow) < 0.01
+      if (atRest && now - previous < REST_MS[document.hasFocus() ? 'focused' : 'elsewhere'] - EARLY_MS) return
       const seconds = Math.min((now - previous) / 1000, 0.1)
       previous = now
-      const still = isCalm()
       const ease = still ? 1 : 1 - Math.exp(-seconds * 3.5)
 
       const look = LOOKS[modeRef.current]
@@ -84,11 +96,16 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
       const scale = devicePixelRatio
       const size = canvas.clientWidth
       const pixels = Math.round(size * scale)
+      const colours = readCoreColours()
+      if (still) {
+        const next = [modeRef.current, pixels, colours.main, frame.cpu.toFixed(2), frame.memory.toFixed(2)].join()
+        if (next === shown) return
+        shown = next
+      } else shown = ''
       // Both sides, because a new canvas is 300 by 150 and one side can match by chance.
       if (canvas.width !== pixels || canvas.height !== pixels) canvas.width = canvas.height = pixels
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
-      renderCore(ctx, size, frame, readCoreColours())
-      request = requestAnimationFrame(draw)
+      renderCore(ctx, size, frame, colours)
     }
     request = requestAnimationFrame(draw)
 

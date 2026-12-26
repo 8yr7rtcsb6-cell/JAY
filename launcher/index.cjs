@@ -26,6 +26,7 @@ else {
   } catch (error) {
     console.error('[jay] JAY could not be loaded', error)
     if (guard.mayRestart()) app.relaunch()
+    else if (app.isPackaged) dialog.showErrorBox('JAY can’t start', 'JAY tried a few times and stopped, so that it doesn’t go on forever. Your work is safe.\n\nInstall JAY again over this one. That replaces the program and keeps your work.')
     else dialog.showErrorBox('JAY can’t start', 'JAY tried a few times and stopped, so that it doesn’t go on forever. Your work is safe.\n\nStart it again. After three failed starts in a row it goes back to the last version that worked. If that doesn’t help, run “npm run build” in JAY’s folder.')
     app.exit(1)
   }

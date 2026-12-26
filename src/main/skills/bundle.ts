@@ -1,13 +1,27 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { builtinModules } from 'node:module'
+import { builtinModules, createRequire } from 'node:module'
 import { dirname, join, sep } from 'node:path'
-import { build, stop, type Message, type Plugin } from 'esbuild'
+import type { Message, Plugin } from 'esbuild'
 import { SkillError } from './error'
 import type { Unpacked } from './npm'
 
 const MOST_BYTES = 4 * 1024 * 1024
 const BUILTIN = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)])
 const nameOf = (path: string): string => path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
+
+/**
+ * Loaded when the first skill is built, so it costs nothing at the start. In an installed JAY the program
+ * behind it lies beside the archive, because a system can't run a file from inside one.
+ */
+let loading: Promise<typeof import('esbuild')> | null = null
+async function load(): Promise<typeof import('esbuild')> {
+  const { resolve } = createRequire(import.meta.url)
+  const program = resolve(`@esbuild/${process.platform}-${process.arch}/${process.platform === 'win32' ? 'esbuild.exe' : 'bin/esbuild'}`)
+  const outside = program.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
+  if (outside !== program) process.env['ESBUILD_BINARY_PATH'] = outside
+  return import('esbuild')
+}
+const esbuild = (): Promise<typeof import('esbuild')> => (loading ??= load())
 
 export interface Bundles {
   /** What gets installed. */
@@ -58,6 +72,7 @@ export function createBundler(temporary: string): Bundler {
 
   async function run(folder: string, entry: string, sources: Record<string, string>, packages: string[]): Promise<string> {
     try {
+      const { build } = await esbuild()
       const { outputFiles } = await build({
         entryPoints: [entry], bundle: true, write: false, format: 'iife', globalName: '__skill', platform: 'browser', target: 'es2023', charset: 'utf8', legalComments: 'none', treeShaking: true,
         absWorkingDir: folder, tsconfigRaw: '{}', logLevel: 'silent', define: { 'process.env.NODE_ENV': '"production"' }, plugins: [only(folder, sources, packages)]
@@ -97,6 +112,8 @@ export function createBundler(temporary: string): Bundler {
         await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
       }
     },
-    close: () => stop()
+    close: async () => {
+      if (loading) await (await loading).stop()
+    }
   }
 }

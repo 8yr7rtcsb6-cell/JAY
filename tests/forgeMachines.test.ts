@@ -219,6 +219,19 @@ describe('the approval gate', () => {
     expect(link.resume).toHaveBeenCalledTimes(1)
   })
 
+  it('sends a stop at once, however slowly the machine answers, and says what to do when it fails', async () => {
+    const { forge, link, id } = await bench()
+    link.status.mockReturnValue(new Promise(() => undefined))
+    await forge.act(id, 'stop')
+    expect(link.stop).toHaveBeenCalledTimes(1)
+    await forge.act(id, 'pause')
+    expect(link.pause).toHaveBeenCalledTimes(1)
+
+    link.stop.mockRejectedValue(new ForgeError('It doesn’t answer.'))
+    await expect(forge.act(id, 'stop')).rejects.toThrow('didn’t confirm that it stopped. Use the stop on the machine itself.')
+    expect(forge.data().log[0]).toMatchObject({ event: 'failed' })
+  })
+
   it('has no emergency stop for a real machine, neither to press nor to release', async () => {
     const { forge, id } = await bench()
     await expect(forge.act(id, 'release')).rejects.toThrow('Use the one on the machine')

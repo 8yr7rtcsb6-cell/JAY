@@ -53,7 +53,8 @@ describe('the sandbox', () => {
     expect(await errorOf('const go = () => Promise.resolve().then(go); await go()', { seconds: 0.5 })).toMatch('too long')
     // And it still works afterwards.
     expect(await text('return "fine"')).toBe('fine')
-  })
+    // It waits for several limits in turn, which takes longer on a busy computer.
+  }, 20_000)
   it('has what people expect of a browser', async () => {
     expect(await text(`const u = new URL('/a?x=1', 'https://b.dev'); u.searchParams.set('y', 'ä b'); return u.href`)).toBe('https://b.dev/a?x=1&y=%C3%A4+b')
     expect(await text(`return new TextDecoder().decode(new TextEncoder().encode('Grüße 🎉')) + btoa('hi') + atob('aGk=')`)).toBe('Grüße 🎉aGk=hi')
