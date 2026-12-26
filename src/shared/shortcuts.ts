@@ -13,6 +13,7 @@ export const SHORTCUTS = [
   { id: 'go:projects', group: 'Sections', label: 'Projects', keys: 'Mod+6' },
   { id: 'go:assets', group: 'Sections', label: 'Assets', keys: 'Mod+7' },
   { id: 'go:computer', group: 'Sections', label: 'Computer', keys: 'Mod+K' },
+  { id: 'go:skills', group: 'Sections', label: 'Skills', keys: 'Mod+I' },
   { id: 'go:memory', group: 'Sections', label: 'Memory', keys: 'Mod+8' },
   { id: 'go:connections', group: 'Sections', label: 'Connections', keys: 'Mod+9' },
   { id: 'go:settings', group: 'Sections', label: 'Settings', keys: 'Mod+0' },

@@ -3,6 +3,7 @@ import { parseCommand } from '@shared/commands'
 import { asksForScreen, mayBeComputer, readComputerRequest } from '@shared/computerWords'
 import type { DocumentInfo, Task } from '@shared/computer'
 import { MAX_CONTEXT_LENGTH, MAX_QUESTION_LENGTH, MIN_MEMBERS, type CouncilSession } from '@shared/council'
+import { mayBeGap, mayFit } from '@shared/skillWords'
 import { hearDecision, hearMemory } from '@shared/remember'
 import type { AssistantErrorCode, AssistantEvent, Conversation, Message } from '@shared/types'
 import { toContext, toTurns } from '@/lib/history'
@@ -15,6 +16,7 @@ import { contextFor, type BuildContext } from '@/lib/workspaceView'
 import { useCouncil } from './council'
 import { useMemory } from './memory'
 import { hasTask, useComputer } from './computer'
+import { useSkills } from './skills'
 import { picturesOf, usePictures, type Given } from './pictures'
 import { useProjects } from './projects'
 import { useSpeaker } from './speaker'
@@ -36,7 +38,7 @@ interface ChatState {
   /** The way in for everything people type or say. Plain 3D instructions are carried out right here. */
   ask: (text: string, options?: { spoken: boolean }) => Promise<void>
   /** `spoken` asks for a reply that sounds right when it is read aloud. */
-  send: (text: string, options?: { spoken?: boolean; given?: Given }) => void
+  send: (text: string, options?: { spoken?: boolean; given?: Given; plain?: boolean }) => void
   /** Answers a question about the computer with a click. */
   answerTask: (id: string, yes: boolean) => Promise<void>
   /** The user allowed one model to read a document, so the question that needs it is asked again with it. */
@@ -44,6 +46,10 @@ interface ChatState {
   /** Shows something JAY did by itself, without asking a model. */
   report: (request: string, reply: string, label?: string) => void
   /** Asks the last question again, for example with another model. One with pictures goes back to the message box. */
+  /** Asks the question before this reply once more. `plain` leaves the skills out of it. */
+  again: (id: string, plain: boolean) => void
+  /** Puts what a skill made into the reply it belongs to. */
+  say: (id: string, content: string) => void
   retry: () => void
   stop: () => void
   startNew: () => void
@@ -249,6 +255,7 @@ export const useChat = create<ChatState>()((set, get) => {
       const { settings, provider } = useSystem.getState()
       const inCouncil = settings.mode === 'council' && !isCommand && !shown
       const isComputer = !isCommand && !shown && mayBeComputer(content)
+      const maySkill = !options?.plain && !isCommand && !order && !shown && (mayBeGap(content) || mayFit(content, useSkills.getState().usable()))
       building = isCommand || shown ? null : contextFor(order || content, order !== '')
       if (inCouncil && building && provider?.models.length === 0) {
         // Building takes one model, and only a local one may step in for the council.
@@ -257,12 +264,12 @@ export const useChat = create<ChatState>()((set, get) => {
       }
       aside = inCouncil ? () => askCouncil(requestId, content, before) : null
       // What the user added goes to the one model they chose, never to the whole council.
-      if (inCouncil && !building && !isComputer) return aside?.()
+      if (inCouncil && !building && !isComputer && !maySkill) return aside?.()
       const turns = toTurns(history, picturesOf)
       const last = turns.at(-1)
       if (order && last) last.content = order
       window.jay.assistant
-        .send({ requestId, turns, conversation: get().conversationId, ...(building ? { workspace: building.view } : {}), ...(isComputer ? { computer: true as const } : {}), ...(shown ? { viewer: shown.viewer } : {}), ...(options?.spoken ? { spoken: true } : {}) })
+        .send({ requestId, turns, conversation: get().conversationId, ...(building ? { workspace: building.view } : {}), ...(isComputer ? { computer: true as const } : {}), ...(maySkill ? { skills: true as const } : {}), ...(shown ? { viewer: shown.viewer } : {}), ...(options?.spoken ? { spoken: true } : {}) })
         .catch((error: unknown) =>
           fail(requestId, 'failed', error instanceof Error ? error.message : String(error))
         )
@@ -305,6 +312,20 @@ export const useChat = create<ChatState>()((set, get) => {
       useComputer.getState().drop(id)
       set({ messages: messages.filter((message) => message.id !== id && message !== question) })
       get().send(question.content, { given: { ids: [], documents: [document], viewer } })
+    },
+
+    again: (id, plain) => {
+      const { messages, activeId } = get()
+      const index = messages.findIndex((message) => message.id === id)
+      const question = messages[index - 1]
+      if (activeId || question?.role !== 'user') return
+      useSkills.getState().drop(id)
+      set({ messages: messages.filter((message) => message.id !== id && message !== question) })
+      get().send(question.content, { plain })
+    },
+    say: (id, content) => {
+      set({ messages: patchMessage(get().messages, id, { content }) })
+      if (!get().activeId) archive()
     },
 
     retry: () => {
@@ -377,6 +398,15 @@ export const useChat = create<ChatState>()((set, get) => {
           showTask(event.task)
           break
         }
+        case 'made':
+          useSkills.getState().keep(reply.id, { type: 'made', run: event.run })
+          break
+        case 'offer':
+          useSkills.getState().keep(reply.id, { type: 'offer', offer: event.offer })
+          break
+        case 'gap':
+          useSkills.getState().keep(reply.id, { type: 'gap', gap: event.gap })
+          break
         case 'note':
           set({ messages: patchMessage(messages, reply.id, { note: event.text }) })
           break

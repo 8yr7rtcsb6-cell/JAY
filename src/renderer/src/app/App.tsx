@@ -41,6 +41,8 @@ import { useVoice } from '@/stores/voice'
 import { useVoiceFiles } from '@/stores/voiceFiles'
 import { ComputerView } from '@/features/computer/ComputerView'
 import { useComputer } from '@/stores/computer'
+import { SkillsView } from '@/features/skills/SkillsView'
+import { useSkills } from '@/stores/skills'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SECTIONS, type SectionId } from './sections'
 
@@ -67,6 +69,8 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
       return <AssetsView />
     case 'computer':
       return <ComputerView />
+    case 'skills':
+      return <SkillsView />
     case 'memory':
       return <MemoryView />
     case 'connections':
@@ -96,6 +100,7 @@ async function loadEverything(): Promise<Recovery | null> {
   useCouncil.getState().hydrate(library.councils)
   useCad.getState().hydrate(library.designs)
   useComputer.getState().hydrate(await window.jay.computer.state())
+  useSkills.getState().hydrate(await window.jay.skills.state())
   if (session) resumeSession(session)
   return recovery
 }
@@ -150,6 +155,7 @@ export function App(): React.JSX.Element | null {
       if (event.type === 'done' || event.type === 'error') refreshSpending()
     })
     const offComputer = window.jay.computer.onEvent(({ state }) => useComputer.getState().hydrate(state))
+    const offSkills = window.jay.skills.onEvent(useSkills.getState().receive)
     const offCouncil = window.jay.council.onEvent((event) => {
       useCouncil.getState().receive(event)
       if (event.type === 'finish') refreshSpending()
@@ -164,6 +170,7 @@ export function App(): React.JSX.Element | null {
       offEvents()
       offCouncil()
       offComputer()
+      offSkills()
       offDownloads()
       offVoice()
       offVoiceFiles()

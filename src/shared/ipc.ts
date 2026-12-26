@@ -33,6 +33,7 @@ import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, Sli
 import type { Access, PlanChoice } from './plans'
 import type { CloudProviderId } from './providers'
 import type { AuthState, NamedEvent, Policy, Role, SecurityOverview } from './security'
+import type { EditRequest, InventRequest, PackageUpdate, PickedFile, RunRequest, SkillChange, SkillRun, SkillsEvent, SkillsState } from './skills'
 import type {
   ListenMode,
   Sound,
@@ -150,6 +151,19 @@ export const IPC = {
   screenLook: 'screen:look',
   screenShare: 'screen:share',
   screenGlance: 'screen:glance',
+  skillsState: 'skills:state',
+  skillsEvent: 'skills:event',
+  skillsInvent: 'skills:invent',
+  skillsEdit: 'skills:edit',
+  skillsUpdate: 'skills:update',
+  skillsUpdates: 'skills:updates',
+  skillsStop: 'skills:stop',
+  skillsDiscard: 'skills:discard',
+  skillsInstall: 'skills:install',
+  skillsChange: 'skills:change',
+  skillsRun: 'skills:run',
+  skillsPick: 'skills:pick',
+  skillsSave: 'skills:save',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   summonTaken: 'settings:summon-taken',
@@ -344,6 +358,26 @@ export interface JayApi {
     picture(id: string): Promise<WorkReply<Uint8Array<ArrayBuffer>>>
   }
   /** Apps, files, reminders and the screen. The window can ask and answer, but never names a path or a program. */
+  /** Skills JAY makes for itself. Installing one asks in a dialog of the operating system. */
+  skills: {
+    state(): Promise<SkillsState>
+    /** Returns the id of the work that started. */
+    invent(request: InventRequest): Promise<WorkReply<string>>
+    edit(request: EditRequest): Promise<WorkReply<string>>
+    /** Tests a skill with the newest versions of its packages. */
+    update(id: string): Promise<WorkReply<string>>
+    updates(id: string): Promise<WorkReply<PackageUpdate[]>>
+    stop(): Promise<void>
+    discard(id: string): Promise<WorkReply<null>>
+    /** The id of the skill, or null when the user said no. */
+    install(invention: string): Promise<WorkReply<string | null>>
+    /** False when the user said no. */
+    change(change: SkillChange): Promise<WorkReply<boolean>>
+    run(request: RunRequest): Promise<WorkReply<SkillRun>>
+    pick(): Promise<WorkReply<PickedFile | null>>
+    save(ref: string): Promise<WorkReply<boolean>>
+    onEvent(listener: (event: SkillsEvent) => void): () => void
+  }
   computer: {
     state(): Promise<ComputerState>
     apps(): Promise<ComputerReply<InstalledApp[]>>

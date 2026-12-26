@@ -3,6 +3,7 @@ import type { LookSettings, RenderQuality } from './look'
 import type { Personality } from './personality'
 import type { ShortcutChanges } from './shortcuts'
 import type { DocumentInfo, Task } from './computer'
+import type { Gap, SkillOffer, SkillRun } from './skills'
 import type { Project } from './scene'
 import type { CameraResolution } from './camera'
 import type { HandSettings } from './hands'
@@ -37,6 +38,8 @@ export interface AssistantRequest {
   workspace?: WorkspaceView
   /** Set when the message may ask for something on the computer, such as opening an app. */
   computer?: true
+  /** Set when a skill may fit, or when the message may ask for something JAY can't do yet. */
+  skills?: true
 }
 
 export type AssistantErrorCode = 'offline' | 'no-model' | 'unknown-command' | 'connection' | 'limit' | 'council' | 'failed'
@@ -47,6 +50,12 @@ export type AssistantEvent = { requestId: string } & (
   | { type: 'token'; text: string }
   /** Something on the computer: done, refused, or waiting for a click. */
   | { type: 'task'; task: Task }
+  /** A skill ran. Its text comes as `token`. */
+  | { type: 'made'; run: SkillRun }
+  /** A skill fits, but it needs something from the user first, or it failed. */
+  | { type: 'offer'; offer: SkillOffer }
+  /** Nothing JAY has can do this. */
+  | { type: 'gap'; gap: Gap }
   /** Which parts of a long document the model got. */
   | { type: 'note'; text: string }
   /** What a local model was reminded of. */

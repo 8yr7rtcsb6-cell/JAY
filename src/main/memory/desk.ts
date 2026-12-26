@@ -94,7 +94,7 @@ export function createDesk({ library, portable, assets, steps, folder, getWindow
         message: what === 'all' ? 'Delete everything JAY has stored?' : `Delete all ${KIND_NAMES[what].many}?`,
         detail:
           what === 'all'
-            ? `${kinds.map((kind) => `${KIND_NAMES[kind].many}: ${counts[kind] + binned(kind)}`).join('\n')}\n\nAll older versions and ${backups.length === 1 ? 'the backup' : `all ${backups.length} backups`} go too.\n\nYour models in Assets, files in Forge, settings and API keys stay. So do copies you saved elsewhere.${cloud}\n\nThis can’t be undone.`
+            ? `${kinds.map((kind) => `${KIND_NAMES[kind].many}: ${counts[kind] + binned(kind)}`).join('\n')}\n\nAll older versions and ${backups.length === 1 ? 'the backup' : `all ${backups.length} backups`} go too.\n\nYour models in Assets, files in Forge, skills, settings and API keys stay. So do copies you saved elsewhere.${cloud}\n\nThis can’t be undone.`
             : `${counts[what] + binned(what)} will be gone, also from the bin and from every backup.\n\nCopies you saved elsewhere stay.${cloud}\n\nThis can’t be undone.`,
         buttons: ['Cancel', 'Delete for good'],
         defaultId: 0,

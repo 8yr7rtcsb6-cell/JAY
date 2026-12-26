@@ -1,12 +1,13 @@
 import { app, clipboard, dialog, globalShortcut, Notification, powerMonitor, shell, utilityProcess, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ComputerEvent } from '@shared/computer'
 import { READABLE } from '@shared/computerWords'
 import { IPC } from '@shared/ipc'
 import { THEMES } from '@shared/look'
 import type { EventType } from '@shared/security'
+import { SKILL_LIMITS } from '@shared/skills'
 import { keysOf, toAccelerator } from '@shared/shortcuts'
 import { createAssetStore } from './assets/store'
 import { createAssistant } from './assistant/assistant'
@@ -43,6 +44,15 @@ import { createPresetPlaces, createSlice, createSlicerCheck } from './forge/slic
 import { createForgeStore } from './forge/store'
 import createForgeWorker from './forge/worker?nodeWorker'
 import { createDesk } from './memory/desk'
+import { createBundler } from './skills/bundle'
+import { createSandbox, SANDBOX_ARGS } from './skills/client'
+import { createSkillsDesk } from './skills/desk'
+import { SkillError } from './skills/error'
+import { createInventor } from './skills/inventor'
+import { createNpm } from './skills/npm'
+import { createSkillStore } from './skills/store'
+import { createSend } from './skills/web'
+import skillWorker from './skills/worker?modulePath'
 import { createPortable } from './memory/portable'
 import { createLibraryStore } from './memory/store'
 import { createAccount } from './account/account'
@@ -203,15 +213,60 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   powerMonitor.on('resume', remindSafely)
 
   const provider = createRouter(createOllamaProvider(settings.get), cloud, settings.get)
+  const council = createCouncil({
+    provider,
+    memories: library.memoriesFor,
+    shareMemories: () => settings.get().shareMemories,
+    fallback: () => settings.get().smart.fallback,
+    priceOf: cloud.priceOf,
+    now: () => new Date()
+  })
+  const skillStore = await createSkillStore(join(folder, 'skills'), safe)
+  const sandbox = createSandbox(() => utilityProcess.fork(skillWorker, [], { serviceName: 'JAY skill', stdio: 'ignore', env: {}, execArgv: SANDBOX_ARGS }))
+  const npm = createNpm({ fetch: globalThis.fetch, archives: skillStore.archives, localOnly: isLocalOnly })
+  const bundler = createBundler(join(folder, 'jobs'))
+  const skills = createSkillsDesk({
+    store: skillStore,
+    inventor: createInventor({
+      provider, npm, bundler, sandbox, now: Date.now,
+      council: { run: (id, question, seating, emit) => council.run({ id, question, ...seating }, emit), cancel: council.cancel }
+    }),
+    npm,
+    sandbox,
+    send: createSend(),
+    localOnly: isLocalOnly,
+    approve: (question) => approve('JAY Skill Inventor', question),
+    system: {
+      pickFile: async () => {
+        const [path] = await pick({ title: 'Choose a file for this skill', properties: ['openFile'] })
+        if (!path) return null
+        if ((await stat(path)).size > SKILL_LIMITS.fileBytes) throw new SkillError(`A skill takes files up to ${SKILL_LIMITS.fileBytes / 1024 / 1024} MB.`)
+        return { path, bytes: await readFile(path) }
+      },
+      saveFile: async (name, bytes) => {
+        const window = getWindow()
+        const chosen = window ? (await dialog.showSaveDialog(window, { title: 'Save', defaultPath: name })).filePath : ''
+        if (!chosen) return false
+        await writeFile(chosen, bytes)
+        return true
+      }
+    },
+    note,
+    emit: (event) => getWindow()?.webContents.send(IPC.skillsEvent, event),
+    now: Date.now
+  })
+
   const assistant = createAssistant({
     provider,
+    invented: skills,
     skills: createSkills({
       telemetry,
       provider,
       automatic: () => {
         const { mode, smart } = settings.get()
         return mode === 'smart' && !smart.pinned
-      }
+      },
+      invented: () => skills.usable().map(({ card }) => card)
     }),
     settings: settings.get,
     priceOf: cloud.priceOf,
@@ -224,6 +279,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
         looking,
         reading,
         memories: library.memoriesFor(question),
+        skills: skills.usable().slice(0, 20).map(({ card }) => `/${card.command}: ${card.about}`),
         past,
         shareMemories: settings.get().shareMemories,
         personality: settings.get().personality,
@@ -231,14 +287,6 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       })
   })
 
-  const council = createCouncil({
-    provider,
-    memories: library.memoriesFor,
-    shareMemories: () => settings.get().shareMemories,
-    fallback: () => settings.get().smart.fallback,
-    priceOf: cloud.priceOf,
-    now: () => new Date()
-  })
   const stopEverything = (): void => {
     assistant.cancelAll()
     council.cancelAll()
@@ -246,6 +294,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     workshop.cancelAll()
     forge.cancelAll()
     computer.forget()
+    skills.cancelAll()
   }
 
   const service = createRemote({ project: PROJECT, vault: await createVault(file('cloud-copy.json'), cipher, seal), mayConnect: () => !isLocalOnly() })
@@ -273,7 +322,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   })
   const desk = createDesk({
     library,
-    portable: createPortable({ library, assets, steps, seal, keys, account: { id: entry.id, locks: entry.locks }, temporary: () => join(folder, 'jobs', `${randomUUID()}.db`) }),
+    portable: createPortable({ library, assets, steps, skills: skillStore, seal, keys, account: { id: entry.id, locks: entry.locks }, temporary: () => join(folder, 'jobs', `${randomUUID()}.db`) }),
     assets,
     steps,
     folder: join(folder, 'library'),
@@ -305,6 +354,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       // Whatever was on its way out or in stops now. A reply that runs here has to be asked for again.
       assistant.cancelAll()
       council.cancelAll()
+      skills.cancelAll()
       downloads.cancel()
       voice.cancelInstall()
     }
@@ -328,7 +378,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   }
 
   return {
-    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, computer, assets, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
+    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, computer, skills, assets, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
     background,
     mayUse: (type) => settings.get()[type === 'video' ? 'allowCamera' : 'allowMicrophone'],
     stopEverything,
@@ -336,6 +386,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     async close() {
       letGo()
       await desk.close()
+      await bundler.close()
       await rm(join(folder, 'jobs'), { recursive: true, force: true })
     },
     closeNow() {

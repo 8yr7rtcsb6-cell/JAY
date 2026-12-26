@@ -3,6 +3,7 @@ import { copyFile, rename, rm } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import type { AssetStore } from '../assets/store'
 import { parseAsset } from '../assets/parse'
+import { SKILL_FILE, type SkillStore } from '../skills/store'
 import type { StepStore } from '../engineering/steps'
 import type { Keys, Locks } from '../security/keys'
 import { createSeal, SealError, type Seal } from '../security/seal'
@@ -31,6 +32,8 @@ interface Dependencies {
   library: LibraryStore
   assets: AssetStore
   steps: StepStore
+  /** Come back switched off, until the user approves them again. */
+  skills?: Pick<SkillStore, 'skills' | 'files' | 'adopt'>
   /** A place for files that are still being checked. */
   temporary: () => string
   seal: Seal
@@ -63,7 +66,7 @@ function parseKey(value: unknown): BackupKey | null {
   return value as unknown as BackupKey
 }
 
-export function createPortable({ library, assets, steps, temporary, seal, keys, account }: Dependencies): Portable {
+export function createPortable({ library, assets, steps, skills, temporary, seal, keys, account }: Dependencies): Portable {
   const proves = (own: Seal, { proof }: BackupKey): boolean => {
     try {
       return own.openText(proof, PROOF) === PROOF
@@ -119,6 +122,10 @@ export function createPortable({ library, assets, steps, temporary, seal, keys, 
             for (const { name, bytes } of await steps.files(source)) add(source, name, bytes)
             await breathe()
           }
+          for (const { id } of skills?.skills() ?? []) {
+            for (const { name, bytes } of (await skills?.files(id)) ?? []) add(id, name, bytes)
+            await breathe()
+          }
         } finally {
           db.close()
         }
@@ -163,6 +170,12 @@ export function createPortable({ library, assets, steps, temporary, seal, keys, 
               const id = String(owner)
               if (models.has(id)) continue
               const files = filesOf(id)
+              if (skills && ID.test(id) && files.some(({ name }) => name === 'skill.json') && files.every(({ name }) => SKILL_FILE.test(name))) {
+                await skills.adopt(id, files).catch(() => {
+                  throw new LibraryError('This backup has a skill JAY can’t read. Your library is as it was.')
+                })
+                continue
+              }
               if (!ID.test(id) || !files.every(({ name }) => STEP_FILE.test(name))) throw new LibraryError('This backup has a file JAY doesn’t know. Your library is as it was.')
               await steps.adopt(id, files)
             }

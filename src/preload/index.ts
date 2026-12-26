@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type JayApi } from '@shared/ipc'
 import type { ComputerEvent } from '@shared/computer'
+import type { SkillsEvent } from '@shared/skills'
 import type { CouncilEvent } from '@shared/council'
 import type { AssistantEvent, DownloadEvent } from '@shared/types'
 import type { VoiceDownload, VoiceEvent } from '@shared/voice'
@@ -122,6 +123,21 @@ const api: JayApi = {
     findCamera: (id) => ipcRenderer.invoke(IPC.forgeFindCamera, id),
     allowCamera: (id, address) => ipcRenderer.invoke(IPC.forgeAllowCamera, { id, address }),
     picture: (id) => ipcRenderer.invoke(IPC.forgePicture, id)
+  },
+  skills: {
+    state: () => ipcRenderer.invoke(IPC.skillsState),
+    invent: (request) => ipcRenderer.invoke(IPC.skillsInvent, request),
+    edit: (request) => ipcRenderer.invoke(IPC.skillsEdit, request),
+    update: (id) => ipcRenderer.invoke(IPC.skillsUpdate, id),
+    updates: (id) => ipcRenderer.invoke(IPC.skillsUpdates, id),
+    stop: () => ipcRenderer.invoke(IPC.skillsStop),
+    discard: (id) => ipcRenderer.invoke(IPC.skillsDiscard, id),
+    install: (invention) => ipcRenderer.invoke(IPC.skillsInstall, invention),
+    change: (change) => ipcRenderer.invoke(IPC.skillsChange, change),
+    run: (request) => ipcRenderer.invoke(IPC.skillsRun, request),
+    pick: () => ipcRenderer.invoke(IPC.skillsPick),
+    save: (ref) => ipcRenderer.invoke(IPC.skillsSave, ref),
+    onEvent: (listener) => subscribe<SkillsEvent>(IPC.skillsEvent, listener)
   },
   computer: {
     state: () => ipcRenderer.invoke(IPC.computerState),

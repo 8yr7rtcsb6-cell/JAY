@@ -95,7 +95,8 @@ export function parseAssistantRequest(value: unknown): AssistantRequest {
     ...(value['spoken'] === true ? { spoken: true } : {}),
     ...(value['conversation'] === undefined ? {} : { conversation: parseRequestId(value['conversation']) }),
     ...(value['workspace'] === undefined ? {} : { workspace: parseView(value['workspace']) }),
-    ...(value['computer'] === true ? { computer: true } : {})
+    ...(value['computer'] === true ? { computer: true } : {}),
+    ...(value['skills'] === true ? { skills: true } : {})
   }
 }
 

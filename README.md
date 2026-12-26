@@ -292,6 +292,23 @@ JAY can open applications, find files, read documents, open websites, create fol
 - Requests like the examples need no AI. For looser sentences a local model works out what you mean, so without Ollama JAY only knows the plain ones, in English
 - macOS asks for Screen Recording permission the first time. On Linux with Wayland, your desktop shows its own window to pick from
 
+## Teach it something new
+
+Ask for something JAY can't do, such as "make a QR code for my website", and it says so and offers to build a skill for it. Or open **Skills** and describe one yourself.
+
+You watch it work: it looks at what it has already, searches npm for free packages, designs the skill, writes the code and its tests, and repairs what fails. Then you can read the code, try it out and decide. **Nothing is installed until you say yes** in a dialog that lists what the skill may do.
+
+Installed skills answer in the chat, in your own words or as a command like `/make-qr-code`. In the **Library** you can use them, switch them off, change the code, update packages, ask for improvements and go back to any earlier version.
+
+**How it is kept apart:** a skill runs in a sandbox that is started for one job and closed afterwards. It has no access to your files, keys, programs or devices. It gets what you type, the files you pick for that run, and only the websites you approved. Packages are checked against npm's fingerprints and known weaknesses, and their install scripts never run.
+
+**Good to know:**
+
+- The model matters. Small everyday models manage simple skills and fail at harder ones. A model made for code, or a paid one you connected, does much better. JAY takes at most 12 replies for one skill, plus one council if you ask for it, and you pay your provider for those of a paid model.
+- With a paid model, your wish, the code and the test results go to that company. On npm, only package names and a few search words are visible.
+- Tests show that a skill does what its tests say, not that it is right about everything. Check results that matter.
+- A skill works with text, files and websites. It can't change JAY itself, start programs or control devices.
+
 ## What JAY remembers
 
 Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite database on your computer. It is encrypted, and nothing is uploaded unless you switch on the cloud copy. Work from earlier versions of JAY moves over by itself.
@@ -425,7 +442,7 @@ Architecture and conventions are in [CLAUDE.md](CLAUDE.md).
 
 ## Licences
 
-JAY is [MIT](LICENSE). Hand tracking uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its bundled hand model (Apache-2.0), see [NOTICE.md](resources/hands/NOTICE.md). [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) reads PDFs. [Rapier](https://rapier.rs) (Apache-2.0) calculates the physics. [hash-wasm](https://github.com/Daninet/hash-wasm) (MIT) hashes passwords. The speech features build on:
+JAY is [MIT](LICENSE). Hand tracking uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its bundled hand model (Apache-2.0), see [NOTICE.md](resources/hands/NOTICE.md). [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) reads PDFs. [Rapier](https://rapier.rs) (Apache-2.0) calculates the physics. [hash-wasm](https://github.com/Daninet/hash-wasm) (MIT) hashes passwords. Skills run in [QuickJS](https://bellard.org/quickjs/) through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) (MIT), and [esbuild](https://esbuild.github.io) (MIT) and [semver](https://github.com/npm/node-semver) (ISC) put their packages together. The speech features build on:
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and the Whisper models (MIT)
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which runs the voices and "Hey JAY". The two bundled models are described in [NOTICE.md](resources/voice/NOTICE.md)

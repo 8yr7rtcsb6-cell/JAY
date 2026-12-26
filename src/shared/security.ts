@@ -66,6 +66,8 @@ export const EVENTS = {
   'work-moved': ['info', 'Earlier work encrypted and moved into the account'],
   'key-saved': ['info', 'API key saved'],
   'key-removed': ['info', 'API key removed'],
+  'skill-installed': ['info', 'Skill installed or updated'],
+  'skill-removed': ['info', 'Skill removed'],
   'online-in': ['info', 'Signed in to the online account'],
   'online-out': ['info', 'Signed out of the online account'],
   'backup-saved': ['info', 'Full backup saved to a file'],

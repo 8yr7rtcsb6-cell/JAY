@@ -10,6 +10,7 @@ export const SECTIONS = [
   { id: 'projects', label: 'Projects' },
   { id: 'assets', label: 'Assets' },
   { id: 'computer', label: 'Computer' },
+  { id: 'skills', label: 'Skills' },
   { id: 'memory', label: 'Memory' },
   { id: 'connections', label: 'Connections' },
   { id: 'settings', label: 'Settings' }

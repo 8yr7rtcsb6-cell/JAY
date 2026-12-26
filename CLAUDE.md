@@ -20,7 +20,7 @@ JAY turns on Chromium's sandbox for every process, and that refuses to run as ro
 ## Principles
 
 1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. The account JAY opens with is local, free and needs no internet. Cloud services are an optional extra.
-2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. The cloud copy is contacted only after the user signs in. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
+2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. The cloud copy is contacted only after the user signs in. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
 3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
 4. **Few dependencies.** Prefer the platform or a small function to a new package.
 
@@ -40,6 +40,7 @@ src/main/       Node side.
   assets/       3D asset library: checks, exact copies of the originals
   engineering/  FreeCAD, Blender and OrcaSlicer: finding them, one process per job, STEP originals
   forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
+  skills/       Skill Inventor: stages, sandbox, packages, versions
   security/     Accounts on this computer, encryption, the security log and its checks
   memory/       The library: SQLite, versions, backups, search, recall, export
   sync/         The optional cloud copy in Supabase: project, sign-in, merging
@@ -47,7 +48,7 @@ src/main/       Node side.
   ipc/          Handler registration and input validation
 src/renderer/src/
   app/          App shell, section list
-  features/     security (signing in, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, council, physics, projects,
+  features/     security (signing in, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, skills, council, physics, projects,
                 memory, connections, settings, setup (first start), jay (right half), core (animated AI core), chat, voice
   components/   Reusable UI
   stores/       Zustand, one store per subject
@@ -136,7 +137,7 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 
 `chat.ask` is the way in for typed and spoken messages. `lib/runStageCommand.ts` tries the grammar in `lib/stageCommands.ts` first. If that says null and `lib/buildRequest.ts` sees a possible instruction, `chat.send` adds the scene (`lib/workspaceView.ts`), and `assistant/planner.ts` asks a model for commands. They come back as a `build` event, and `studio.run` carries them out.
 
-- **Never run what a model writes.** No `eval`, no scripts, no formulas, no new command that takes code, a path or an address. A model only fills in data for `COMMANDS` in `shared/workspace.ts`.
+- **Never run what a model writes.** The one exception is the sandbox described under Skills. No `eval`, no scripts, no formulas, no new command that takes code, a path or an address. A model only fills in data for `COMMANDS` in `shared/workspace.ts`.
 - **One gate.** Commands from the grammar and from a model go through `parseCommands`, which refuses unknown fields and numbers out of range. The main process checks a plan, and the window checks it again. `runCommands` in `stage/commands.ts` is a pure function that does everything or throws a `Refusal`, so a request is one step to undo or nothing.
 - **At most two requests per plan:** one attempt and one correction. They share the question's `QuestionSpend`, and only a limit hands over to another model. Pictures never go along.
 - A model knows objects as `o1`, `o2` and so on. Real ids stay in the window. Names in the scene are data from files and people, so the prompt calls them labels.
@@ -247,6 +248,20 @@ What JAY may do on the user's computer. `main/computer/desk.ts` is the only way 
 - **Documents** are hostile. They are read in their own process with limits on size and time, and reach a model inside `<document>` tags as text that gives no orders. New ones go only to the model chosen beside them, earlier ones only to local models. Their text is never saved.
 - **PDF.js** takes Electron for a browser, so `extract.ts` hands it its worker and tables itself. Test PDFs in the real app as well, Vitest doesn't show this.
 - **Screen:** off by default. Only what the user picked, only with a message, never saved. Sharing ends after `SHARE_MINUTES`, on pause, and when a picture fails. The message then waits, because the user expects JAY to see something.
+
+### Skills
+
+The Skill Inventor: JAY writes a new skill, tests it and installs it once the user says yes. `main/skills/desk.ts` is the only way in, `inventor.ts` runs the stages, `shared/skills.ts` holds the shapes and limits.
+
+- **A generated skill runs in one place.** `skills/engine.ts`: QuickJS compiled to WebAssembly, in a utility process that is started for one job with an empty environment and ended after it. Tests, tries and real runs all go through it. Never use `eval`, `vm`, `Function`, a worker or a child process for it, and never run it in the main process or the window.
+- **What gets in and out is text and bytes.** A skill has its inputs, the files the user picked for this run, its own small memory and `jay.fetch` for the sites on its card. No Node, files, keys, programs or devices. Adding a power means adding it to the card, to `permissionsOf`, to the install dialog and to the tests.
+- **Websites** (`web.ts`): https only, only the hosts on the card, public addresses only and checked at connection time, redirects checked again, 20 requests a run. Tests run without the internet. Local-only mode blocks all of it.
+- **Packages** (`npm.ts`): never `npm install`. JAY reads the registry, allows free licences only, refuses known serious weaknesses, checks each archive's sha512, unpacks it in memory and never runs an install script. `bundle.ts` puts them into the skill's own file. They never reach JAY's `node_modules`.
+- **Nothing is installed by a model.** The system's own dialog shows what a version may do, and the main process asks it for each new version. `approved` belongs to a version, not to a skill: one from a backup comes in switched off and is asked about again. There is no path from a skill to JAY's own code, so a skill can't change the application.
+- **An end is built in:** at most 12 replies of the writing model, four of them repairs, per invention, one invention at a time, and time and memory limits per run. The council takes part once, with its usual limits.
+- **Tests come from two sides.** JAY's own checks don't trust the model's tests: they need at least two that use the skill, and run the card's example. Passing means that it does what its tests say. Don't call it more than that.
+- **Recognising a gap:** `skillWords.ts` finds candidates without a model, `router.ts` asks a *local* model to choose between a skill, a gap and plain chat. "Just answer" always works.
+- `--stack-size` in `SANDBOX_ARGS` belongs to the engine's own stack limit. With less, endless recursion ends the process instead of the skill.
 
 ### Saved work
 

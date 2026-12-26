@@ -37,6 +37,8 @@ import { registerAccount } from './account'
 import { registerCloudCopy } from './cloudCopy'
 import { registerComputer } from './computer'
 import { registerLibrary } from './library'
+import { registerSkills } from './skills'
+import type { SkillsDesk } from '../skills/desk'
 import {
   parseAssistantRequest,
   parseCloudChange,
@@ -143,6 +145,7 @@ export interface HomeServices {
   cloudCopy: CloudCopy
   account: Account
   computer: ComputerDesk
+  skills: SkillsDesk
   assets: AssetStore
   toolbox: Toolbox
   workshop: Workshop
@@ -158,6 +161,7 @@ export interface HomeServices {
 /** Everything that belongs to an account. These handlers exist only while somebody is signed in. */
 export function registerHome({ handle, listen }: Pick<Gate, 'handle' | 'listen'>, deps: HomeServices): void {
   registerComputer(handle, deps.computer)
+  registerSkills(handle, deps.skills, deps.plan.requireSeats)
   registerCloudCopy(handle, deps.cloudCopy)
   registerAccount(handle, deps.account)
 

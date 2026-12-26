@@ -12,10 +12,12 @@ interface Dependencies {
   provider: ChatProvider
   /** Whether Smart Mode picks the model for each message. */
   automatic: () => boolean
+  /** Skills JAY made for itself. */
+  invented?: () => { command: string; about: string }[]
 }
 
 /** Register new skills here. */
-export function createSkills({ telemetry, provider, automatic }: Dependencies): Skill[] {
+export function createSkills({ telemetry, provider, automatic, invented = () => [] }: Dependencies): Skill[] {
   const skills: Skill[] = [buildSkill, timeSkill, createSystemSkill(telemetry), createModelsSkill(provider, automatic)]
-  return [createHelpSkill(skills), ...skills]
+  return [createHelpSkill(skills, invented), ...skills]
 }

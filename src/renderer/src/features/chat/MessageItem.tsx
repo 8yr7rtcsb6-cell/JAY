@@ -12,6 +12,8 @@ import { useStudio } from '@/stores/studio'
 import { useUi } from '@/stores/ui'
 import { Icon } from '@/components/Icon'
 import { TaskCard } from '@/features/computer/TaskCard'
+import { GapHint, SkillCard } from '@/features/skills/ChatCards'
+import { admitsGap } from '@shared/skillWords'
 import type { DocumentInfo } from '@shared/computer'
 import { SetupGuide } from './SetupGuide'
 
@@ -177,6 +179,7 @@ export const MessageItem = memo(function MessageItem({
       <span className="sr-only">JAY: </span>
       {message.content && <Reply>{message.content}</Reply>}
       {!active && <TaskCard id={message.id} />}
+      {!active && <SkillCard id={message.id} />}
       {active && !message.content && message.source === 'council' && <CouncilProgress id={message.id} />}
       {active && !message.content && message.source !== 'council' && <p className="animate-pulse text-mute">Thinking…</p>}
       {!active && !message.content && !error && <p className="text-mute">Stopped.</p>}
@@ -215,6 +218,7 @@ export const MessageItem = memo(function MessageItem({
           )}
         </p>
       )}
+      {!active && last && message.source === 'model' && admitsGap(message.content) && <GapHint id={message.id} />}
       {!active && message.suggestion && <SuggestionBar id={message.id} suggestion={message.suggestion} />}
     </li>
   )

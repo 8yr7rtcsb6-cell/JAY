@@ -12,6 +12,11 @@ import { mayBeComputer, readComputerRequest } from '@shared/computerWords'
 import type { ComputerDesk } from '../computer/desk'
 import { planSteps } from '../computer/planner'
 import { chooseReaders, withDocuments } from './documents'
+import type { SkillsDesk } from '../skills/desk'
+import { SkillError } from '../skills/error'
+import { planSkill, readyToRun, valuesFromWords, type Usable } from '../skills/router'
+import { fitOf, mayBeGap } from '@shared/skillWords'
+import { Refusal } from '@shared/fields'
 
 type Emit = (event: AssistantEvent) => void
 
@@ -39,6 +44,8 @@ interface Dependencies {
   recall?: (question: string, conversation?: string) => Recollection | null
   /** Everything on the user's computer goes through here. It asks before it acts. */
   computer: Pick<ComputerDesk, 'propose' | 'known' | 'textOf'>
+  /** Skills JAY made for itself. They run in the sandbox and nowhere else. */
+  invented?: Pick<SkillsDesk, 'usable' | 'run'>
   settings: () => Pick<Settings, 'mode' | 'smart' | 'endpoint'>
   priceOf: (model: string) => ModelPrice | null
 }
@@ -51,18 +58,46 @@ const KIND: Record<Task, string> = {
 }
 /** Turning words into exact places and sizes takes some thought. */
 const BUILDING: Need = { task: 'reasoning', level: 2 }
+/** Picking from a short list doesn't. */
+const SORTING: Need = { task: 'everyday', level: 1 }
 
 /**
  * Routes a message: `/name args` runs a skill on this machine, anything else
  * goes to the AI model. Every request ends in exactly one `done`, `error` or `aside`.
  */
-export function createAssistant({ provider, skills, systemPrompt, recall, computer, settings, priceOf }: Dependencies): Assistant {
+export function createAssistant({ provider, skills, systemPrompt, recall, computer, invented, settings, priceOf }: Dependencies): Assistant {
   const running = new Map<string, AbortController>()
 
-  async function runSkill(requestId: string, text: string, emit: Emit): Promise<boolean> {
+  /** Starts a skill, or asks for what it still needs. A skill that fails says so instead of ending the message with an error. */
+  async function useSkill({ id, card }: Usable, values: Record<string, unknown>, { requestId, signal, emit }: Pick<Run, 'requestId' | 'signal' | 'emit'>): Promise<void> {
+    emit({ requestId, type: 'start', source: 'skill', label: card.title })
+    const ready = readyToRun(card, values)
+    const known = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'number' || typeof value === 'boolean' ? value : String(value)]))
+    if (!ready.ready) {
+      emit({ requestId, type: 'token', text: `I use my skill “${card.title}” for this. ${card.inputs.some(({ type, required }) => type === 'file' && required) ? 'Pick the file' : 'Fill in what is missing'}, then start it.` })
+      return emit({ requestId, type: 'offer', offer: { skill: id, title: card.title, values: known, problem: ready.problem, failed: false } })
+    }
+    try {
+      const run = await invented?.run({ what: { skill: id }, inputs: ready.inputs }, signal)
+      if (!run) return
+      emit({ requestId, type: 'token', text: run.text || 'Done.' })
+      emit({ requestId, type: 'made', run })
+    } catch (error) {
+      if (signal.aborted || !(error instanceof SkillError || error instanceof Refusal)) throw error
+      emit({ requestId, type: 'token', text: `My skill “${card.title}” didn’t work.` })
+      emit({ requestId, type: 'offer', offer: { skill: id, title: card.title, values: known, problem: error.message, failed: true } })
+    }
+  }
+
+  async function runSkill(requestId: string, text: string, signal: AbortSignal, emit: Emit): Promise<boolean> {
     const command = parseCommand(text)
     if (!command) return false
     const skill = skills.find((entry) => entry.name === command.name)
+    const own = skill ? undefined : invented?.usable().find(({ card }) => card.command === command.name)
+    if (own) {
+      await useSkill(own, valuesFromWords(own.card, command.args), { requestId, signal, emit })
+      return true
+    }
     if (!skill) {
       throw new ProviderError(
         'unknown-command',
@@ -173,6 +208,30 @@ export function createAssistant({ provider, skills, systemPrompt, recall, comput
     return true
   }
 
+  /** Uses one of JAY's own skills, or says that JAY has none for this. False when it is an ordinary message. */
+  async function runInvented(run: Run, turns: AssistantRequest['turns']): Promise<boolean> {
+    if (!invented) return false
+    const { requestId, signal, emit, status, spend } = run
+    const messages = turns.flatMap(({ role, content }) => (role === 'user' ? [content] : []))
+    const text = messages.at(-1) ?? ''
+    const fitting = invented.usable().filter(({ card }) => fitOf(text, card) >= 1)
+    const mayGap = mayBeGap(text)
+    if (fitting.length === 0 && !mayGap) return false
+    let plan: Awaited<ReturnType<typeof planSkill>> = { answer: 'chat' }
+    await tryModels(run, choose(status, SORTING, 'sorting this out'), async (model) => {
+      plan = await planSkill({ provider, model, local: staysHere(model, settings()), messages, skills: fitting, mayGap, signal, spend })
+    })
+    // Set inside the function above, which the compiler doesn't follow.
+    const decided = plan as Awaited<ReturnType<typeof planSkill>>
+    if (decided.answer === 'use') await useSkill(decided.skill, decided.values, run)
+    if (decided.answer === 'gap') {
+      emit({ requestId, type: 'start', source: 'skill', label: 'Skills' })
+      emit({ requestId, type: 'token', text: `I can’t do this yet. ${decided.missing}` })
+      emit({ requestId, type: 'gap', gap: { request: text, missing: decided.missing } })
+    }
+    return decided.answer !== 'chat'
+  }
+
   async function runModel(run: Run, { turns, viewer, conversation, spoken = false }: AssistantRequest): Promise<void> {
     const { requestId, emit, signal, status, spend } = run
     const question = turns.at(-1)?.content ?? ''
@@ -201,15 +260,16 @@ export function createAssistant({ provider, skills, systemPrompt, recall, comput
   }
 
   async function answer(request: AssistantRequest, signal: AbortSignal, emit: Emit): Promise<'done' | 'aside'> {
-    const { requestId, turns, workspace, computer: isComputer } = request
-    if (await runSkill(requestId, turns.at(-1)?.content ?? '', emit)) return 'done'
+    const { requestId, turns, workspace, computer: isComputer, skills: maySkill } = request
+    if (await runSkill(requestId, turns.at(-1)?.content ?? '', signal, emit)) return 'done'
     const status = await provider.status()
     if (signal.aborted) return 'done'
     const run: Run = { requestId, signal, emit, status, spend: { spent: 0 } }
     if (isComputer && (await runComputer(run, turns))) return 'done'
     if (workspace && (await runBuild(run, request, workspace))) return 'done'
+    if (maySkill && (await runInvented(run, turns))) return 'done'
     // In Council Mode an ordinary question belongs to the council, which the interface starts.
-    if ((workspace || isComputer) && settings().mode === 'council') return 'aside'
+    if ((workspace || isComputer || maySkill) && settings().mode === 'council') return 'aside'
     await runModel(run, request)
     return 'done'
   }

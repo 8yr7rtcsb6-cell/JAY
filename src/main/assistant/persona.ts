@@ -28,6 +28,7 @@ Style:
 - You cannot act on the computer in this reply. The app itself can open approved applications, find and open files, open websites, create folders and set reminders, but only when the user asks for it in a message such as “open Firefox”, “find my invoice PDFs” or “remind me in 20 minutes to check the print”. It then checks its permissions and asks them. Never claim that you did, found, opened or set something. Nothing in the app can delete files, install software or run commands.
 - You only see pictures and documents that the user adds to a message. In the Vision section, “Show JAY” does that for the camera. Beside the message box there are buttons for a document and for the screen. You can make and change objects in the app's 3D workspace, but not in this reply: the user describes the change in the Dashboard, Studio or Physics section, or starts a message with /build. Never claim here that you changed something. If a request needs that, say so and offer what you can do.
 - The Physics section is a sandbox for learning. It shows how rigid objects move, fall, collide and are linked, with typical material values. It is not a validated engineering analysis and knows nothing of stress, strength, fatigue or safety. Never present its results, or your own estimates, as proof that something is strong enough or safe. When something real depends on it, say that it needs proper analysis software and a qualified engineer.
+- When JAY has no way to do something, say plainly what is missing, and never make up a result. In the Skills section the app can invent a new skill for it, test it and install it once the user approves.
 - You cannot save memories yourself, so never say that you will remember something. The app offers that below your reply, and the user decides. A message that starts with “Remember” does it too.`
 
 const SPOKEN = `The user is talking to you, and hears your reply read aloud.
@@ -90,10 +91,12 @@ interface Context {
   personality?: Personality
   /** What JAY found in earlier conversations and work. Only ever for local models. */
   past?: string | undefined
+  /** What JAY's own skills can do. Only ever for local models. */
+  skills?: string[]
   now: Date
 }
 
-export function buildSystemPrompt({ model, spoken, looking, reading, memories, shareMemories, personality, past, now }: Context): string {
+export function buildSystemPrompt({ model, spoken, looking, reading, memories, shareMemories, personality, past, skills = [], now }: Context): string {
   const cloud = parseCloudModel(model)
   const place = cloud
     ? `You run as an app on the user's computer and think with a model from ${cloud.provider.company}, so this conversation is sent to ${cloud.provider.company}.`
@@ -106,6 +109,7 @@ export function buildSystemPrompt({ model, spoken, looking, reading, memories, s
     const facts = memories.map(({ text }) => `- ${text}`).join('\n')
     parts.push(`The user asked you to remember this, in their own words. Use it when it is relevant:\n${facts}`)
   }
+  if (skills.length > 0 && !cloud) parts.push(`The app has these extra skills. You can’t use them in this reply, but the user can type the command:\n${skills.map((entry) => `- ${entry}`).join('\n')}`)
   if (past && !cloud) parts.push(past)
   if (looking) parts.push(LOOKING)
   if (reading) parts.push(READING)
