@@ -280,6 +280,8 @@ describe('prices', () => {
     expect(planReply(price, 1000, 16_000, 100)?.maxTokens).toBe(16_000)
     expect(planReply(price, 1000, 16_000, 0.05)?.reserve).toBeLessThanOrEqual(0.05)
     expect(planReply(price, 1000, 16_000, 0.005)).toBeNull()
+    expect(planReply(price, 1000, 16_000, 0)).toBeNull()
+    expect(planReply({ input: 0, output: 0 }, 1000, 16_000, 0)).toEqual({ maxTokens: 16_000, reserve: 0 })
     expect(planReply({ input: 0, output: 0 }, 1000, 16_000, 1)?.reserve).toBe(0)
   })
 })

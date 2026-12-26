@@ -68,6 +68,8 @@ export function planReply(price: Price, input: number, cap: number, remaining: n
   const rates = ratesFor(price, input)
   const inputCost = (input * Math.max(rates.input, rates.cacheWrite ?? 0)) / 1e6
   const perToken = rates.output / 1e6
+  // A free model fits any limit, also one of zero or one that is used up.
+  if (inputCost === 0 && perToken === 0) return { maxTokens: cap, reserve: 0 }
   const affordable = perToken > 0 ? Math.floor((remaining - inputCost) / perToken) : cap
   if (remaining <= 0 || inputCost > remaining || affordable < Math.min(MIN_REPLY_TOKENS, cap)) return null
   const maxTokens = Math.min(cap, affordable)
