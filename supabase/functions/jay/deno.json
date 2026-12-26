@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "hash-wasm": "npm:hash-wasm@4.13.0",
+    "postgres": "npm:postgres@3.4.7"
+  }
+}
