@@ -1,5 +1,5 @@
 import { brokenOff, declined, httpError, lengthNote } from './errors'
-import { errorDetail, readSse, request } from './http'
+import { errorDetail, readSse, request, type Fetch } from './http'
 import type { CloudAdapter } from './types'
 
 const NAME = 'Gemini'
@@ -32,7 +32,7 @@ interface GeminiChunk {
 
 const DECLINED = new Set(['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'])
 
-export function createGeminiAdapter(): CloudAdapter {
+export function createGeminiAdapter(fetch: Fetch): CloudAdapter {
   // A header, because keys in addresses end up in logs.
   const headers = (key: string): Record<string, string> => ({ 'x-goog-api-key': key })
 
@@ -42,7 +42,7 @@ export function createGeminiAdapter(): CloudAdapter {
 
     async listModels(key, signal) {
       const url = `${BASE_URL}/models?pageSize=1000`
-      const response = await request(url, { name: NAME, key, headers: headers(key), signal })
+      const response = await request(url, { fetch, name: NAME, key, headers: headers(key), signal })
       const { models = [] } = (await response.json()) as ModelsPage
       return models
         .filter(
@@ -62,6 +62,7 @@ export function createGeminiAdapter(): CloudAdapter {
     async *stream({ key, model, system, turns, maxTokens, signal, onUsage }) {
       const url = `${BASE_URL}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`
       const response = await request(url, {
+        fetch,
         name: NAME,
         key,
         headers: headers(key),

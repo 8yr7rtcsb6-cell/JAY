@@ -389,7 +389,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 
 ### Releases
 
-This is **JAY Mark I, version 0.2.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.2.2**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
@@ -465,6 +465,7 @@ Tests: `security.test.ts` (accounts, roles, recovery, tampering), `shell.test.ts
 - Every IPC call passes `createGate`: only JAY's own page in its main frame is answered.
 - SQL takes values as parameters only. Names of tables and columns are never built from input.
 - Never log a request, its headers or a provider's raw error. Provider text goes through `redact` in `cloud/errors.ts`.
+- Services are called through `cloud/browserFetch.ts`, Chromium's network in a session of its own without cookies, so the system's proxy and certificates count. Adapters take it as `fetch`. Never call the global one there.
 - Provider addresses are fixed in code, use HTTPS and refuse redirects, so a key can't be sent elsewhere.
 - Files from outside are hostile until checked. Paths inside a model go through `tidyPath`, and the main process refuses any that leave the asset's folder. The content policy allows `blob:` and `data:` for `connect-src` because the glTF loader reads its own data that way. Never add a web address there, and never let a model load one.
 - Camera and microphone never start when they are switched off under Privacy. Otherwise they start only from a click, with one exception: the user can switch on "Hey JAY", which opens the microphone at launch. It is off by default, and the interface always shows whether the microphone is on. The camera is released whenever no view shows it, and nothing is recorded to disk. The one file the camera makes is a photo the user saves.

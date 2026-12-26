@@ -1,22 +1,22 @@
 # Installation
 
-JAY Mark I, version 0.2.1, public beta.
+JAY Mark I, version 0.2.2, public beta.
 
 ## Which file do I need?
 
 | Your computer | File |
 |---|---|
-| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.2.1-win-x64.exe` |
-| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.2.1-mac-arm64.zip` |
-| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.2.1-mac-x64.zip` |
-| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.2.1-linux-amd64.deb` |
-| Fedora, openSUSE | `JAY-Mark-I-0.2.1-linux-x86_64.rpm` |
-| Another 64-bit Linux | `JAY-Mark-I-0.2.1-linux-x64.tar.gz` |
+| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.2.2-win-x64.exe` |
+| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.2.2-mac-arm64.zip` |
+| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.2.2-mac-x64.zip` |
+| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.2.2-linux-amd64.deb` |
+| Fedora, openSUSE | `JAY-Mark-I-0.2.2-linux-x86_64.rpm` |
+| Another 64-bit Linux | `JAY-Mark-I-0.2.2-linux-x64.tar.gz` |
 | Linux on a 64-bit ARM computer | the files with `arm64` or `aarch64` in their names |
 
 **These files are not signed.** Signing needs paid certificates that this beta doesn't have. Windows and macOS will warn you that they don't know who made JAY, and they are right to. Only continue if you trust where you got the file, and compare its checksum first.
 
-**Only the Linux version for Intel and AMD has been tried properly,** as `.deb` and `.tar.gz` on Ubuntu 24.04. One person has opened version 0.2.0 on a Mac. The Windows, ARM Linux and `.rpm` files were built, but nobody has run them yet. See [What is tested](TESTING.md).
+**Only the Linux version for Intel and AMD has been tried properly,** as `.deb` and `.tar.gz` on Ubuntu 24.04. One person has used versions 0.2.0 and 0.2.1 on a Mac. The Windows, ARM Linux and `.rpm` files were built, but nobody has run them yet. See [What is tested](TESTING.md).
 
 ## What JAY needs
 
@@ -33,13 +33,13 @@ JAY Mark I, version 0.2.1, public beta.
 Windows, in PowerShell:
 
 ```powershell
-Get-FileHash .\JAY-Mark-I-0.2.1-win-x64.exe
+Get-FileHash .\JAY-Mark-I-0.2.2-win-x64.exe
 ```
 
 macOS, in Terminal:
 
 ```bash
-shasum -a 256 JAY-Mark-I-0.2.1-mac-arm64.zip
+shasum -a 256 JAY-Mark-I-0.2.2-mac-arm64.zip
 ```
 
 Linux:
@@ -67,13 +67,13 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 **Ubuntu, Debian and Linux Mint.** In the folder with the file:
 
 ```bash
-sudo apt install ./JAY-Mark-I-0.2.1-linux-amd64.deb
+sudo apt install ./JAY-Mark-I-0.2.2-linux-amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./JAY-Mark-I-0.2.1-linux-x86_64.rpm
+sudo dnf install ./JAY-Mark-I-0.2.2-linux-x86_64.rpm
 ```
 
 Then start JAY from the menu, or with `jay`.

@@ -13,7 +13,14 @@ export function errorDetail(body: unknown): string {
   return typeof detail === 'string' ? detail : ''
 }
 
+/** How a service is called. The app passes the browser's network, and tests use Node's. */
+export type Fetch = (url: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+/** Looked up at each call, so a test can put its own in place. */
+export const nodeFetch: Fetch = (url, init) => globalThis.fetch(url, init)
+
 interface Options {
+  fetch: Fetch
   /** Provider name for messages. */
   name: string
   key: string
@@ -22,8 +29,14 @@ interface Options {
   body?: object
 }
 
+/** What the browser's network says when it never had a connection. */
+const UNSENT =
+  /^ERR_(NAME_|ADDRESS_|INTERNET_DISCONNECTED|CONNECTION_(REFUSED|TIMED_OUT|FAILED)|PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED)/
+
 /** Reads why `fetch` failed. `unsent` means no connection was made, so the service never saw the request. */
-function readFailure(error: unknown): { code: string; unsent: boolean } {
+export function readFailure(error: unknown): { code: string; unsent: boolean } {
+  const browser = error instanceof Error ? /^net::(ERR_[A-Z0-9_]{3,60})$/.exec(error.message)?.[1] : undefined
+  if (browser) return { code: browser, unsent: UNSENT.test(browser) }
   const cause: unknown = error instanceof Error ? error.cause : null
   if (!isRecord(cause)) return { code: '', unsent: false }
   const code = typeof cause['code'] === 'string' && /^[A-Z_]{3,40}$/.test(cause['code']) ? cause['code'] : ''
@@ -35,8 +48,8 @@ function readFailure(error: unknown): { code: string; unsent: boolean } {
   return { code, unsent }
 }
 
-/** Tries a second time when there was no connection. A request that was sent is never repeated, because it may cost money. */
-async function fetchTwice(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+/** Tries a second time when there was no connection. JAY never repeats a request that was sent, because it may cost money. Chromium does so once itself, when a connection it kept open turns out to be dead. */
+async function fetchTwice(fetch: Fetch, url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
   try {
     return await fetch(url, init)
   } catch (error) {
@@ -50,7 +63,7 @@ export async function request(url: string, options: Options): Promise<Response> 
   const { name, key, headers, signal, body } = options
   let response: Response
   try {
-    response = await fetchTwice(url, {
+    response = await fetchTwice(options.fetch, url, {
       method: body ? 'POST' : 'GET',
       headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers,
       ...(body ? { body: JSON.stringify(body) } : {}),

@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.2.1, public beta.
+JAY Mark I, version 0.2.2, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, no adverts and no update check. It contacts a service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 

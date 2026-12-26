@@ -1,13 +1,13 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { ProviderError } from '../assistant/providers/types'
 import { brokenOff, declined, httpError, lengthNote, unreachable } from './errors'
-import { errorDetail } from './http'
+import { errorDetail, readFailure, type Fetch } from './http'
 import type { ChatTurn } from '@shared/types'
 import type { CloudAdapter, TokenUsage } from './types'
 
 const NAME = 'Claude'
 
-const createClient = (key: string): Anthropic =>
+const createClient = (key: string, fetch: Fetch): Anthropic =>
   new Anthropic({
     apiKey: key,
     // Set, so environment variables on this computer can't redirect the key or switch on logging.
@@ -16,6 +16,7 @@ const createClient = (key: string): Anthropic =>
     logLevel: 'off',
     // A retry inside the library would slip past JAY's request limits.
     maxRetries: 0,
+    fetch,
     fetchOptions: { redirect: 'error' }
   })
 
@@ -35,14 +36,14 @@ const toMessage = ({ role, content, images = [] }: ChatTurn): Anthropic.MessageP
 
 function toProviderError(error: unknown, key: string, signal: AbortSignal): unknown {
   if (signal.aborted) return signal.reason
-  if (error instanceof Anthropic.APIConnectionError) return unreachable(NAME)
+  if (error instanceof Anthropic.APIConnectionError) return unreachable(NAME, readFailure(error.cause).code)
   if (error instanceof Anthropic.APIError) {
     return httpError(NAME, error.status ?? 500, errorDetail(error.error), key)
   }
   return error instanceof ProviderError ? error : brokenOff(NAME)
 }
 
-export function createAnthropicAdapter(): CloudAdapter {
+export function createAnthropicAdapter(fetch: Fetch): CloudAdapter {
   return {
     keyPattern: /^sk-ant-[\w-]{20,300}$/,
     keyHint: 'It starts with sk-ant-.',
@@ -50,7 +51,7 @@ export function createAnthropicAdapter(): CloudAdapter {
     async listModels(key, signal) {
       try {
         const models = []
-        for await (const model of createClient(key).models.list({ limit: 1000 }, { signal })) {
+        for await (const model of createClient(key, fetch).models.list({ limit: 1000 }, { signal })) {
           models.push({
             id: model.id,
             label: model.display_name,
@@ -70,7 +71,7 @@ export function createAnthropicAdapter(): CloudAdapter {
       let ended = false
       let begun = false
       try {
-        const events = await createClient(key).messages.create(
+        const events = await createClient(key, fetch).messages.create(
           { model, system, messages: turns.map(toMessage), max_tokens: maxTokens, stream: true },
           { signal }
         )

@@ -1,7 +1,7 @@
 {
   "name": "jay",
   "productName": "JAY",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "JAY, a local-first desktop AI assistant",
   "private": true,
   "license": "MIT",

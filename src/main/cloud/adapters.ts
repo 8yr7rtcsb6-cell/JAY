@@ -1,15 +1,16 @@
 import type { CloudProviderId } from '@shared/providers'
 import { createAnthropicAdapter } from './anthropic'
 import { createGeminiAdapter } from './gemini'
+import { nodeFetch, type Fetch } from './http'
 import { createOpenAiCompatibleAdapter } from './openaiCompatible'
 import type { CloudAdapter } from './types'
 
 const INCLUDE_USAGE = { stream_options: { include_usage: true } }
 
-export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
+export function createAdapters(fetch: Fetch = nodeFetch): Record<CloudProviderId, CloudAdapter> {
   return {
-    anthropic: createAnthropicAdapter(),
-    openai: createOpenAiCompatibleAdapter({
+    anthropic: createAnthropicAdapter(fetch),
+    openai: createOpenAiCompatibleAdapter(fetch, {
       name: 'ChatGPT',
       baseUrl: 'https://api.openai.com/v1',
       keyPattern: /^sk-(?!ant-|or-)[\w-]{20,300}$/,
@@ -21,8 +22,8 @@ export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
         /^(gpt-|chatgpt-|o\d)/.test(id) &&
         !/audio|realtime|image|tts|transcribe|search|instruct|codex|-pro|deep-research/.test(id)
     }),
-    google: createGeminiAdapter(),
-    xai: createOpenAiCompatibleAdapter({
+    google: createGeminiAdapter(fetch),
+    xai: createOpenAiCompatibleAdapter(fetch, {
       name: 'Grok',
       baseUrl: 'https://api.x.ai/v1',
       keyPattern: /^xai-[\w-]{20,300}$/,
@@ -31,7 +32,7 @@ export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
       usageFields: INCLUDE_USAGE,
       isChatModel: ({ id }) => !/image|imagine|video|voice|multi-agent/.test(id)
     }),
-    deepseek: createOpenAiCompatibleAdapter({
+    deepseek: createOpenAiCompatibleAdapter(fetch, {
       name: 'DeepSeek',
       baseUrl: 'https://api.deepseek.com',
       keyPattern: /^sk-(?!ant-|or-)[\w-]{20,300}$/,
@@ -40,7 +41,7 @@ export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
       usageFields: INCLUDE_USAGE,
       isChatModel: () => true
     }),
-    mistral: createOpenAiCompatibleAdapter({
+    mistral: createOpenAiCompatibleAdapter(fetch, {
       name: 'Mistral',
       baseUrl: 'https://api.mistral.ai/v1',
       keyPattern: /^[A-Za-z0-9]{32}$/,
@@ -50,7 +51,7 @@ export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
       usageFields: {},
       isChatModel: ({ capabilities }) => capabilities?.completion_chat === true
     }),
-    groq: createOpenAiCompatibleAdapter({
+    groq: createOpenAiCompatibleAdapter(fetch, {
       name: 'Groq',
       baseUrl: 'https://api.groq.com/openai/v1',
       keyPattern: /^gsk_\w{20,300}$/,
@@ -59,7 +60,7 @@ export function createAdapters(): Record<CloudProviderId, CloudAdapter> {
       usageFields: INCLUDE_USAGE,
       isChatModel: ({ id }) => !/whisper|tts|guard|orpheus/.test(id)
     }),
-    openrouter: createOpenAiCompatibleAdapter({
+    openrouter: createOpenAiCompatibleAdapter(fetch, {
       name: 'OpenRouter',
       baseUrl: 'https://openrouter.ai/api/v1',
       keyPattern: /^sk-or-[\w-]{20,300}$/,

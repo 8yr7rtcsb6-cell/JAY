@@ -1,6 +1,6 @@
 # Licences
 
-JAY Mark I, version 0.2.1.
+JAY Mark I, version 0.2.2.
 
 ## JAY itself
 
@@ -82,7 +82,7 @@ JAY starts Ollama, FreeCAD, Blender and OrcaSlicer when you have installed them.
 | hast-util-whitespace | 3.0.0 | MIT |
 | html-url-attributes | 3.0.1 | MIT |
 | ieee754 | 1.2.1 | BSD-3-Clause |
-| inline-style-parser | 0.2.10 | MIT |
+| inline-style-parser | 0.2.20 | MIT |
 | is-alphabetical | 2.0.1 | MIT |
 | is-alphanumerical | 2.0.1 | MIT |
 | is-decimal | 2.0.1 | MIT |

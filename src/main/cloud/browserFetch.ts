@@ -1,0 +1,14 @@
+import { app, session } from 'electron'
+import type { Fetch } from './http'
+
+/**
+ * Calls services the way a browser does. Node's own `fetch` knows nothing of the system's proxy, VPN rules and
+ * certificates, so some networks cut it off where every browser works.
+ * The session is JAY's own, lives in memory only and keeps no cookies.
+ */
+export function createBrowserFetch(): Fetch {
+  const services = session.fromPartition('services', { cache: false })
+  // The default name tells every service which Electron and system this is.
+  services.setUserAgent(`JAY/${app.getVersion()}`)
+  return (url, init) => services.fetch(String(url), { ...init, credentials: 'omit' })
+}

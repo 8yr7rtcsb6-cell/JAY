@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.2.1
+# JAY Mark I — Version 0.2.2
 
 Public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
 
@@ -20,13 +20,17 @@ The [user manual](USER_MANUAL.md) has the details.
 ## What to know before you start
 
 - **No physical machine has ever been connected to it.** Four of the five kinds of real machines were only tried against stand-ins. The machines without an address are simulated
-- **The Windows and ARM Linux versions have never been started, and the Mac version hardly.** One person has opened version 0.2.0 on a Mac. All were built on Linux, where only the version for Intel and AMD was tried properly
+- **The Windows and ARM Linux versions have never been started, and the Mac version hardly.** One person has used versions 0.2.0 and 0.2.1 on a Mac. All were built on Linux, where only the version for Intel and AMD was tried properly
 - **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
 - **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
 - **Nobody has signed in from a second physical computer yet.** The server is online and works over the internet, but it was only used from one computer
 - **It doesn't update itself**
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.2.2
+
+- **Paid AI services are called the way a browser calls them.** JAY now follows your system's proxy and certificates. Some networks cut the old connections off with `ECONNRESET`. No cookies are kept, and services see only “JAY” and its version
 
 ## New in 0.2.1
 

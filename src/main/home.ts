@@ -17,6 +17,7 @@ import { createOllamaProvider } from './assistant/providers/ollama'
 import { createRouter } from './assistant/providers/router'
 import { createSkills } from './assistant/skills'
 import { createAdapters } from './cloud/adapters'
+import { createBrowserFetch } from './cloud/browserFetch'
 import { createCloud } from './cloud/cloud'
 import { createCloudConfig } from './cloud/config'
 import { createRequestLog } from './cloud/requests'
@@ -181,7 +182,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     emit: (event) => getWindow()?.webContents.send(IPC.voiceEvent, event)
   })
   const cloud = createCloud({
-    adapters: createAdapters(),
+    adapters: createAdapters(createBrowserFetch()),
     vault: await createVault(file('credentials.json'), cipher, seal),
     config: await createCloudConfig(file('connections.json')),
     usage: await createUsageStore(file('usage.json'), () => new Date()),

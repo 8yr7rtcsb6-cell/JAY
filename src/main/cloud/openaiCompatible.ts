@@ -1,6 +1,6 @@
 import type { ChatTurn } from '@shared/types'
 import { brokenOff, declined, httpError, lengthNote } from './errors'
-import { errorDetail, readSse, request } from './http'
+import { errorDetail, readSse, request, type Fetch } from './http'
 import type { CloudAdapter, ListedModel, Rates, TokenUsage } from './types'
 
 /** One entry of `GET /models`. Every provider adds its own extras. */
@@ -115,7 +115,7 @@ function readText(content: string | { type?: string; text?: string }[] | null | 
 }
 
 /** For every service that speaks OpenAI's Chat Completions format. */
-export function createOpenAiCompatibleAdapter(options: Options): CloudAdapter {
+export function createOpenAiCompatibleAdapter(fetch: Fetch, options: Options): CloudAdapter {
   const { name, baseUrl } = options
   const headers = (key: string): Record<string, string> => ({ Authorization: `Bearer ${key}` })
 
@@ -124,7 +124,7 @@ export function createOpenAiCompatibleAdapter(options: Options): CloudAdapter {
     keyHint: options.keyHint,
 
     async listModels(key, signal) {
-      const call = { name, key, headers: headers(key), signal }
+      const call = { fetch, name, key, headers: headers(key), signal }
       if (options.keyCheckPath) await request(`${baseUrl}${options.keyCheckPath}`, call)
       const response = await request(`${baseUrl}/models`, call)
       const { data = [] } = (await response.json()) as { data?: ModelEntry[] }
@@ -136,6 +136,7 @@ export function createOpenAiCompatibleAdapter(options: Options): CloudAdapter {
 
     async *stream({ key, model, system, turns, maxTokens, signal, onUsage }) {
       const response = await request(`${baseUrl}/chat/completions`, {
+        fetch,
         name,
         key,
         headers: headers(key),
