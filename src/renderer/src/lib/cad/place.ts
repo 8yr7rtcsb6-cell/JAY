@@ -1,9 +1,9 @@
 import { Box3, Euler, Matrix4, Vector3 } from 'three'
-import type { CadBody, CadDesign, CadEdge, CadFace, CadPart, Cut, Shifts } from '@shared/cad'
+import type { CadBody, CadDesign, CadEdge, CadFace, CadPart, Cut, PLANES, Point, Shifts } from '@shared/cad'
 import type { Vec3 } from '@shared/scene'
 import { separate } from '@/features/stage/explode'
 
-/** Where parts are. Millimetres with Z up, like FreeCAD. */
+/** Where parts are. Millimetres with Z up, as in every CAD program. */
 
 const RADIANS = Math.PI / 180
 
@@ -15,7 +15,20 @@ const matrixOf = ({ position, rotation: [x, y, z] }: Pick<CadPart, 'position' | 
 export const toPart = (part: Pick<CadPart, 'position' | 'rotation'>, point: Vec3): Vec3 =>
   new Vector3(...point).applyMatrix4(matrixOf(part).invert()).toArray()
 
-/** What was picked, with what FreeCAD says about it. */
+const FLAT = { top: [0, 1], front: [0, 2], right: [1, 2] } as const
+/** The edges of a part as someone sees them who draws on one of its planes. */
+export function flatLines(part: Pick<CadPart, 'position' | 'rotation'>, { lines, edges }: Pick<CadBody, 'lines' | 'edges'>, plane: (typeof PLANES)[number]): Point[][] {
+  const turn = matrixOf(part).invert()
+  const [across, up] = FLAT[plane]
+  const places = Array.from({ length: lines.length / 3 }, (_, i): Point => {
+    const place = new Vector3().fromArray(lines, i * 3).applyMatrix4(turn).toArray()
+    return [place[across], place[up]]
+  })
+  let at = 0
+  return edges.map(({ points }) => places.slice(at, (at += points)))
+}
+
+/** What was picked, with what the CAD engine says about it. */
 export type Picked = { part: string; index: number } & ({ kind: 'face'; facts: CadFace } | { kind: 'edge'; facts: CadEdge })
 
 const isRound = ({ kind, facts }: Picked): boolean => facts.center !== undefined && facts.direction !== undefined && facts.kind === (kind === 'face' ? 'cylinder' : 'circle')

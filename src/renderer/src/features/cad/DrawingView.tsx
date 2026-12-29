@@ -100,7 +100,7 @@ function View({ view, scale, cut }: { view: PlacedView; scale: number; cut: bool
   )
 }
 
-/** Orthographic views from FreeCAD on a sheet that prints to scale. */
+/** Orthographic views on a sheet that prints to scale. */
 export function DrawingView({ design, controls }: { design: CadDesign; controls: React.ReactNode }): React.JSX.Element {
   const { views, building, drawingCut, setDrawingCut, cut, spread, setSpread, bodies } = useCad()
   const sheetRef = useRef<SVGSVGElement>(null)

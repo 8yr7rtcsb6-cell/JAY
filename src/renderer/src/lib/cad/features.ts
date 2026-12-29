@@ -9,6 +9,9 @@ export const FEATURE_NAMES: Record<FeatureKind, string> = {
   hole: 'Hole',
   fillet: 'Fillet',
   chamfer: 'Chamfer',
+  hollow: 'Hollow out',
+  mirror: 'Mirror',
+  repeat: 'Repeat',
   combine: 'Combine with a part',
   body: 'Imported body'
 }
@@ -20,7 +23,7 @@ export const PROFILE_NAMES: Record<ProfileKind, string> = {
   path: 'Points'
 }
 /** What people can add themselves. Bodies come from STEP files. */
-export const ADDABLE = ['extrude', 'revolve', 'hole', 'fillet', 'chamfer', 'combine'] as const
+export const ADDABLE = ['extrude', 'revolve', 'hole', 'fillet', 'chamfer', 'hollow', 'mirror', 'repeat', 'combine'] as const
 export type Addable = (typeof ADDABLE)[number]
 
 const round = (value: number): number => Math.round(value * 100) / 100
@@ -51,6 +54,14 @@ export function describe(feature: Feature, parts: CadPart[]): string {
       return `R ${mm(feature.size)}, ${feature.edges === 'picked' ? `${feature.near?.length ?? 0} picked` : feature.edges}`
     case 'chamfer':
       return `${mm(feature.size)}, ${feature.edges === 'picked' ? `${feature.near?.length ?? 0} picked` : feature.edges}`
+    case 'hollow':
+      return `Walls of ${mm(feature.thickness)} mm${feature.open && feature.open !== 'none' ? `, ${feature.open} open` : ''}`
+    case 'mirror':
+      return `Across ${feature.axis.toUpperCase()} = ${mm(feature.at ?? 0)}${feature.alone ? ', image only' : ''}`
+    case 'repeat':
+      return feature.way === 'line'
+        ? `${feature.count} × along ${feature.axis.toUpperCase()}, ${mm(feature.spacing ?? 0)} apart`
+        : `${feature.count} × around ${feature.axis.toUpperCase()}${feature.angle && feature.angle < 360 ? `, ${mm(feature.angle)}°` : ''}`
     case 'combine':
       return parts.find(({ id }) => id === feature.part)?.name ?? 'Missing part'
     case 'body':
@@ -97,6 +108,13 @@ export function newFeature(kind: Addable, part: CadPart, body: CadBody | undefin
     case 'fillet':
     case 'chamfer':
       return { id, do: kind, edges: 'top', size: Math.max(0.2, Math.min(2, Math.round(narrow) / 10)) }
+    case 'hollow':
+      return { id, do: kind, thickness: Math.max(0.4, Math.min(2, Math.round(narrow) / 10)), open: 'top' }
+    case 'mirror':
+      // At its right side, so that the image is next to it.
+      return { id, do: kind, axis: 'x', at: round(Math.max(high?.[0] ?? 0, low?.[0] ?? 0)) }
+    case 'repeat':
+      return { id, do: kind, way: 'line', axis: 'x', count: 3, spacing: Math.max(1, Math.ceil(Math.abs((high?.[0] ?? 20) - (low?.[0] ?? 0)) + 5)) }
     case 'combine': {
       const [other] = others
       return other ? { id, do: kind, mode: 'cut', part: other.id } : null

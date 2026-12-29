@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.3.0
+# JAY Mark I — Version 0.4.0
 
 Public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
 
@@ -9,7 +9,7 @@ Public beta, December 2026. It is free, and so are all features of JAY Professio
 - **Talks with you** through AI models on your own computer, or paid services with your own API keys and firm spending limits. Eco, Smart and Council modes decide who answers
 - **Listens and speaks** with Whisper and Piper, on your computer, also on “Hey JAY”
 - **Sees** what you show it, and follows your hands to move 3D objects
-- **Builds in 3D:** shapes, imported models, physics for learning, exact parts with FreeCAD, and meshes with Blender. In your own words, too
+- **Builds in 3D:** shapes, imported models, physics for learning, exact parts with JAY’s own CAD, and meshes with Blender. In your own words, too
 - **Prepares and watches machines** in Forge, simulated or real. Only a person can start a real one
 - **Helps on your computer** within the folders and applications you approve
 - **Writes new skills** for itself, in a sandbox, and installs them only when you agree
@@ -27,6 +27,18 @@ The [user manual](USER_MANUAL.md) has the details.
 - **It doesn't update itself**
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.4.0
+
+This version is about CAD. **JAY has a CAD engine of its own now**, written from scratch. There is nothing else to install.
+
+- **Draw with the mouse:** lines, rectangles and circles that snap to a grid, with every length shown while you draw. Corners can be moved, added and removed
+- **New features:** hollow out, mirror, and repeat in a row or around an axis
+- **Save for 3D printing** as 3MF or STL, next to STEP for other CAD programs
+- **Quick:** the engine starts when you open a design, does each step only once, and rests again after five minutes. Starting JAY takes no longer, and no more memory
+- **FreeCAD isn't used any more.** Your designs and the STEP files in them stay as they are: JAY kept the originals, and reads them again with its own engine
+
+The engine is young. It was compared with FreeCAD on many parts and files, but some parts it can't make yet: it then says so and changes nothing. It reads most STEP files, not all. Check sizes that matter before you make something.
 
 ## New in 0.3.0
 

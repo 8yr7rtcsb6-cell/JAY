@@ -3,11 +3,11 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { CadBody, CadPart } from '@shared/cad'
 
 /** Smooth across a round face and sharp between faces, because faces don't share points. */
-export function geometryOfBody({ points, corners }: Pick<CadBody, 'points' | 'corners'>): BufferGeometry {
+export function geometryOfBody({ points, normals, corners }: Pick<CadBody, 'points' | 'normals' | 'corners'>): BufferGeometry {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(points, 3))
+  geometry.setAttribute('normal', new BufferAttribute(normals, 3))
   geometry.setIndex(new BufferAttribute(corners, 1))
-  geometry.computeVertexNormals()
   return geometry
 }
 
@@ -34,7 +34,7 @@ export async function glbOf(parts: CadPart[], bodies: CadBody[]): Promise<Uint8A
   for (const body of bodies) {
     const part = parts.find(({ id }) => id === body.id)
     const mesh = new Mesh(
-      geometryOfBody({ corners: body.corners, points: body.points.slice() }).applyMatrix4(toMetres),
+      geometryOfBody({ corners: body.corners, points: body.points.slice(), normals: body.normals.slice() }).applyMatrix4(toMetres),
       new MeshStandardMaterial({ color: part?.color ?? '#ffffff', roughness: 0.45, metalness: 0.1 })
     )
     mesh.name = part?.name ?? 'Part'

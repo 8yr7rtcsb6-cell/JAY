@@ -1,17 +1,17 @@
 # Installation
 
-JAY Mark I, version 0.3.0, public beta.
+JAY Mark I, version 0.4.0, public beta.
 
 ## Which file do I need?
 
 | Your computer | File |
 |---|---|
-| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.3.0-win-x64.exe` |
-| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.3.0-mac-arm64.zip` |
-| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.3.0-mac-x64.zip` |
-| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.3.0-linux-amd64.deb` |
-| Fedora, openSUSE | `JAY-Mark-I-0.3.0-linux-x86_64.rpm` |
-| Another 64-bit Linux | `JAY-Mark-I-0.3.0-linux-x64.tar.gz` |
+| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.4.0-win-x64.exe` |
+| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.4.0-mac-arm64.zip` |
+| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.4.0-mac-x64.zip` |
+| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.4.0-linux-amd64.deb` |
+| Fedora, openSUSE | `JAY-Mark-I-0.4.0-linux-x86_64.rpm` |
+| Another 64-bit Linux | `JAY-Mark-I-0.4.0-linux-x64.tar.gz` |
 | Linux on a 64-bit ARM computer | the files with `arm64` or `aarch64` in their names |
 
 **These files are not signed.** Signing needs paid certificates that this beta doesn't have. Windows and macOS will warn you that they don't know who made JAY, and they are right to. Only continue if you trust where you got the file, and compare its checksum first.
@@ -24,7 +24,7 @@ JAY Mark I, version 0.3.0, public beta.
 - 8 GB of memory for small AI models, 16 GB or more for comfortable use
 - A graphics card with current drivers. Without one JAY works, but 3D is slow
 - For AI chat on your own computer: [Ollama](https://ollama.com/download), which is free
-- Optional: a webcam, a microphone, [FreeCAD](https://www.freecad.org/downloads.php), [Blender](https://www.blender.org/download/) and [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/releases)
+- Optional: a webcam, a microphone, [Blender](https://www.blender.org/download/) and [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/releases)
 
 ## Check the file first
 
@@ -33,13 +33,13 @@ JAY Mark I, version 0.3.0, public beta.
 Windows, in PowerShell:
 
 ```powershell
-Get-FileHash .\JAY-Mark-I-0.3.0-win-x64.exe
+Get-FileHash .\JAY-Mark-I-0.4.0-win-x64.exe
 ```
 
 macOS, in Terminal:
 
 ```bash
-shasum -a 256 JAY-Mark-I-0.3.0-mac-arm64.zip
+shasum -a 256 JAY-Mark-I-0.4.0-mac-arm64.zip
 ```
 
 Linux:
@@ -67,13 +67,13 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 **Ubuntu, Debian and Linux Mint.** In the folder with the file:
 
 ```bash
-sudo apt install ./JAY-Mark-I-0.3.0-linux-amd64.deb
+sudo apt install ./JAY-Mark-I-0.4.0-linux-amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./JAY-Mark-I-0.3.0-linux-x86_64.rpm
+sudo dnf install ./JAY-Mark-I-0.4.0-linux-x86_64.rpm
 ```
 
 Then start JAY from the menu, or with `jay`.

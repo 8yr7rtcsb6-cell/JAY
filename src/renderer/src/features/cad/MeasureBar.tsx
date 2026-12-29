@@ -19,7 +19,7 @@ function describe(picked: Picked): string {
   return `${picked.facts.cut ? 'Cut face' : FACES[kind]}${round}, ${exact(area)} mm²`
 }
 
-/** Exact sizes of what is picked, straight from FreeCAD. */
+/** Exact sizes of what is picked, straight from the CAD engine. */
 export function MeasureBar(): React.JSX.Element | null {
   const { picks, measured, spread, pick, bringTogether, mode, pickingFor } = useCad()
   const [first, second] = picks

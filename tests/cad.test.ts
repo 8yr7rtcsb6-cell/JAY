@@ -81,13 +81,13 @@ describe('STEP files', () => {
   })
 })
 
-describe('answers of a worker', () => {
+describe('answers of the CAD engine', () => {
   const answer = (corners: number[], change: object = {}): [Record<string, unknown>, Uint8Array<ArrayBuffer>] => {
-    const bytes = new Uint8Array(9 * 4 + corners.length * 4)
+    const bytes = new Uint8Array(18 * 4 + corners.length * 4)
     new Uint32Array(bytes.buffer, 36, corners.length).set(corners)
     const face = { kind: 'plane', area: 1, middle: [0, 0, 0], corners: corners.length }
     const part = { id: uuid(2), points: 3, faces: [face], edges: [], volume: 1, area: 1, center: [0, 0, 0], min: [0, 0, 0], max: [1, 1, 1], solids: 1 }
-    return [{ lengths: [9, corners.length, 0], parts: [{ ...part, ...change }] }, bytes]
+    return [{ lengths: [9, corners.length, 0, 9], parts: [{ ...part, ...change }] }, bytes]
   }
 
   it('reads bodies that add up', () => {

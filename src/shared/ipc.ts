@@ -338,7 +338,7 @@ export interface JayApi {
     /** Asks where, then writes the original files there exactly as they came. False when the user said no. */
     saveOriginal(id: string): Promise<AssetReply<boolean>>
   }
-  /** FreeCAD and Blender, when the user has them. Each job runs in a program of its own. */
+  /** Blender and OrcaSlicer, when the user has them. Each job runs in a program of its own. */
   tools: {
     /** `fresh` looks again instead of using what is known. */
     status(fresh?: boolean): Promise<ToolStatus[]>
@@ -349,7 +349,7 @@ export interface JayApi {
     /** Changes triangle models with Blender. They go in and come out as binary STL in millimetres. */
     mesh(step: MeshStep, meshes: Uint8Array[]): Promise<WorkReply<MeshResult>>
   }
-  /** Exact CAD with FreeCAD. A design is data, see `shared/cad.ts`. */
+  /** JAY’s own exact CAD. A design is data, see `shared/cad.ts`. */
   cad: {
     build(design: CadDesign, cut: Cut | null): Promise<WorkReply<CadBody[]>>
     /** `cut` is the section the picks were made in. */

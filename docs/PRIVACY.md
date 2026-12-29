@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.3.0, public beta.
+JAY Mark I, version 0.4.0, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, no adverts and no update check. It contacts a service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 
@@ -17,7 +17,7 @@ JAY Mark I, version 0.3.0, public beta.
 | What went wrong | Errors without keys, file contents or what you typed |
 | Speech models and voices | Not encrypted. They are the same for everyone |
 
-Dates, sizes and the number of saved things can be read without the password. While FreeCAD, Blender or OrcaSlicer work on a job, its files are readable in a folder that is emptied afterwards.
+Dates, sizes and the number of saved things can be read without the password. While Blender or OrcaSlicer work on a job, its files are readable in a folder that is emptied afterwards.
 
 **Never kept:** camera pictures, sound, what your screen shows, and the text of documents JAY reads. A photo you save yourself is an ordinary file.
 

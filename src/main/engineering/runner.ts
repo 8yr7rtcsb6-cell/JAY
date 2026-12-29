@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { WorkerId } from '@shared/engineering'
 import { isRecord } from '../services/guards'
 import { cancelled, launch, WorkError } from './launch'
+import { refused, TOO_DETAILED } from './messages'
 
 export interface Job {
   tool: WorkerId
@@ -25,7 +26,6 @@ export interface Finished {
 export type Runner = <T>(job: Job, use: (finished: Finished) => T | Promise<T>) => Promise<T>
 
 const WORKERS: Record<WorkerId, { script: string; args: string[] }> = {
-  freecad: { script: 'freecad_worker.py', args: ['freecad_worker.py'] },
   blender: {
     script: 'blender_worker.py',
     // No add-ons, no settings of the user, and no scripts from inside a file.
@@ -35,33 +35,6 @@ const WORKERS: Record<WorkerId, { script: string; args: string[] }> = {
 const MOST_BYTES = 400 * 1024 * 1024
 /** A job may keep several processor cores busy, and each of them counts. */
 const CORES = 8
-
-/** What each refusal of a worker means. A worker sends only the code. */
-const MESSAGES: Record<string, string> = {
-  empty: 'There is nothing to show yet. Add a feature or show a part.',
-  'nothing-there': 'There is no body yet for this feature to work on. Start with one that adds material.',
-  'nothing-left': 'Nothing would be left of the part.',
-  misses: 'This cut doesn’t touch the part.',
-  'hole-misses': 'A hole is next to the part. Check its place and the side it starts from.',
-  'head-too-small': 'The head has to be wider than the hole.',
-  'profile-crosses': 'This outline crosses itself or has no area.',
-  'slot-too-short': 'A slot has to be longer than it is wide.',
-  'corner-too-large': 'The corner radius is too large for this outline.',
-  'crosses-axis': 'The outline crosses the axis it turns around. Move it to one side.',
-  'edge-gone': 'One of the picked edges isn’t there any more. Pick the edges again.',
-  'no-edges': 'There is no edge like that on the part.',
-  'size-too-large': 'This doesn’t fit on these edges. Try a smaller size or fewer edges.',
-  'part-gone': 'The other part of this feature is gone or has no body yet.',
-  circle: 'These parts are made from each other in a circle.',
-  invalid: 'This would make a body that isn’t valid. Try slightly different sizes.',
-  damaged: 'This body can’t be read any more. Import the STEP file again.',
-  'section-misses': 'The section doesn’t go through the model.',
-  'pick-gone': 'The model has changed. Pick again.',
-  'too-detailed': 'This model has too much detail for JAY to show.',
-  'too-many-parts': 'This file has more than 500 parts, which is more than JAY can take.',
-  'no-solids': 'There is no solid body in this file, only surfaces or lines.',
-  'needs-two': 'This needs at least two models.'
-}
 
 interface Options {
   /** Where the worker scripts are. */
@@ -91,7 +64,7 @@ export function createRunner({ scripts, temporary }: Options): Runner {
 
       const file = async (name: string): Promise<Uint8Array<ArrayBuffer>> => {
         const { size } = await stat(join(folder, name))
-        if (size > MOST_BYTES) throw new WorkError(MESSAGES['too-detailed'] ?? '')
+        if (size > MOST_BYTES) throw new WorkError(TOO_DETAILED)
         return new Uint8Array(await readFile(join(folder, name)))
       }
       const text = await file('result.json').catch((error: unknown) => {
@@ -108,14 +81,7 @@ export function createRunner({ scripts, temporary }: Options): Runner {
       if (result['ok'] !== true) {
         const { code, part, step, detail } = result
         if (typeof detail === 'string') console.warn(`[jay] ${job.tool}: ${detail.slice(0, 300)}`)
-        throw new WorkError(
-          (typeof code === 'string' && Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : undefined) ??
-            'This step didn’t work. Try slightly different sizes.',
-          {
-            ...(typeof part === 'string' ? { part } : {}),
-            ...(typeof step === 'number' ? { step } : {})
-          }
-        )
+        throw refused(code, part, step)
       }
       return await use({ result, file })
     } finally {

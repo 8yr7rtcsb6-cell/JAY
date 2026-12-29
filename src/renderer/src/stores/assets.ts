@@ -177,7 +177,7 @@ export const useAssets = create<AssetsState>()((set, get) => {
         const { uploads, problems } = files.length > 0 ? await gather(files) : { uploads: [], problems: [] }
         for (const { path, file } of steps) {
           const name = path.split('/').at(-1) ?? path
-          set({ progress: `FreeCAD is reading ${name}` })
+          set({ progress: `JAY is reading ${name}` })
           const message = file.size > CAD_LIMITS.step ? `STEP files can be up to ${CAD_LIMITS.step / 1024 / 1024} MB.` : await useCad.getState().importStep(name, new Uint8Array(await file.arrayBuffer()))
           if (message) problems.push({ file: name, message })
           // STEP files hold exact bodies, so they open as a design that can be changed.

@@ -2,13 +2,12 @@ import { AXES } from './cad'
 import { isRecord, number, oneOf, readShape, Refusal, shape, whole, type ReadShape } from './fields'
 
 /** Programs the user can add. JAY works without them. */
-export const TOOLS = ['freecad', 'blender', 'orcaslicer'] as const
+export const TOOLS = ['blender', 'orcaslicer'] as const
 export type ToolId = (typeof TOOLS)[number]
-/** These run JAY’s own worker scripts. OrcaSlicer is a command line program. */
+/** This one runs JAY’s own worker script. OrcaSlicer is a command line program. */
 export type WorkerId = Exclude<ToolId, 'orcaslicer'>
 
 export const TOOL_INFO: Record<ToolId, { name: string; site: string; use: string }> = {
-  freecad: { name: 'FreeCAD', site: 'https://www.freecad.org/downloads.php', use: 'Exact CAD designs and STEP files' },
   blender: { name: 'Blender', site: 'https://www.blender.org/download/', use: 'Editing mesh models' },
   orcaslicer: { name: 'OrcaSlicer', site: 'https://github.com/OrcaSlicer/OrcaSlicer/releases', use: 'Files for 3D printers' }
 }

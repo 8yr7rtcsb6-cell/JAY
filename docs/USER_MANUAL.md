@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.3.0, public beta.
+JAY Mark I, version 0.4.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -179,9 +179,9 @@ What to know:
 
 An OBJ needs its `.mtl` and textures, and a glTF its `.bin` and textures, so drop those along with it. JAY doesn't read Draco compression, KTX2 textures or point clouds without surfaces. Animated models stand still, and materials with special effects may lose some when exported. JAY never downloads textures a file points to on the internet.
 
-## Design exact parts (optional)
+## Design exact parts
 
-**CAD** builds real solids in millimetres with [FreeCAD](https://www.freecad.org/downloads.php), and the workspace can edit meshes with [Blender](https://www.blender.org/download/). Both are free, and JAY works without them. Install one and JAY finds it, or pick the program under **Settings → Engineering**. JAY was tested with FreeCAD 26.3 and Blender 4.0 on Linux.
+**CAD** builds real solids in millimetres, with an engine that is part of JAY. The workspace can also edit meshes with [Blender](https://www.blender.org/download/), which is free and optional. Install it and JAY finds it, or pick it under **Settings → Engineering**. JAY was tested with Blender 4.0 on Linux.
 
 A **CAD design** and a **mesh** are different things, and JAY says which one you have:
 
@@ -190,21 +190,24 @@ A **CAD design** and a **mesh** are different things, and JAY says which one you
 | Made of | Steps with numbers, such as "extrude 10 mm" | Triangles |
 | Change it | Change any number, at any time | Move, scale, cut, round what is there |
 | Round things | Really round | Many small flat pieces |
-| Files | STEP | STL, OBJ, PLY, GLB, glTF |
+| Files | STEP, and 3MF or STL to print | STL, OBJ, PLY, GLB, glTF |
 
-- **Features:** extrude, revolve, holes (with sizes for metric screws, counterbores and countersinks), fillets, chamfers, and joining, subtracting or overlapping parts. Order matters, and you can change it. A step that can't work is marked and says why
-- **Outlines** are rectangles, circles, slots, polygons or a list of points
+- **Features:** extrude, revolve, holes (with sizes for metric screws, counterbores and countersinks), fillets, chamfers, hollowing out, mirroring, repeating in a row or around an axis, and joining, subtracting or overlapping parts. Order matters, and you can change it. A step that can't work is marked and says why
+- **Outlines** are rectangles, circles, slots, polygons or a list of points. **Draw it** opens a drawing area: click corner after corner, or drag a rectangle or circle. Points snap to the grid and to other corners. Hold **Alt** to place one freely, scroll to zoom, and drag with the right button to move the view. Curves drawn by hand aren't there yet
 - **Measure:** click a face or an edge for its size, and **Shift**-click a second one for the distance and angle between them
 - **Assemble:** set position and rotation, let a part **stand on** another, or pick two faces and **Bring together**. **Check overlaps** finds parts that run into each other
 - **Section** cuts the model open anywhere. **Exploded view** pulls the parts of a design apart without changing it
 - **Drawing** lays out front, top, side and 3D views to scale on A4 or A3, in first or third angle, with overall sizes, hole sizes and a section if you like. Save it as SVG
-- **STEP and STP:** drop a file to open it. Parts keep their names and places. Their own sizes are fixed, because STEP doesn't say how a part was made, but you can add features to them. **Save STEP** writes the whole design
+- **STEP and STP:** drop a file to open it. Parts keep their names and places. Their own sizes are fixed, because STEP doesn't say how a part was made, but you can add features to them. Round shapes stay exact, and freely curved ones are followed to about a hundredth of a millimetre
+- **Save as** STEP for other CAD programs, 3MF for 3D printing with names and colours, or STL for programs that know nothing else. Flat pieces stand in for round shapes in 3MF and STL
 - **Place in workspace** adds the design as a model. Change the design later, and **Update in workspace** replaces it where it stands
 - **Edit with Blender**, at the end of the workspace panel, joins, subtracts, overlaps, rounds, cuts, hollows, simplifies, smooths and repairs meshes. The result is a mesh without textures. Undo brings the old one back
 
-**How it is kept safe:** for each job JAY starts the program without a window, in an empty folder of its own, without your add-ons and account details, and stops it after a time limit. It gets checked numbers, never a script, and JAY's part inside it can't open network connections or start programs. That stops Python code. It isn't a full sandbox against a flaw in FreeCAD or Blender themselves, so be as careful with files from strangers as you would be when opening them there.
+**What the engine can't do yet:** round edges in every place where three or more round shapes meet, or read every STEP file. It says so and leaves your design as it was.
 
-**Not there yet:** designing by chat or voice, drawing outlines with the mouse, reading FreeCAD's own files or colours from STEP, threads, and constraints that keep parts together when one of them changes.
+**How Blender is kept safe:** for each job JAY starts the program without a window, in an empty folder of its own, without your add-ons and account details, and stops it after a time limit. It gets checked numbers, never a script, and JAY's part inside it can't open network connections or start programs. That stops Python code. It isn't a full sandbox against a flaw in Blender itself, so be as careful with files from strangers as you would be when opening them there.
+
+**Not there yet:** designing by chat or voice, curves in drawn outlines, reading other programs' own CAD files or colours from STEP, threads, and constraints that keep parts together when one of them changes.
 
 ## Make it real with Forge
 

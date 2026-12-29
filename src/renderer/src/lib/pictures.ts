@@ -29,16 +29,16 @@ async function pictureProject(project: Project): Promise<void> {
   if (picture) useFiling.getState().setPicture({ kind: 'projects', id: project.id }, picture, project.updatedAt)
 }
 
-/** Only for the open design, because FreeCAD has built it already. */
+/** Only for the open design, because JAY has built it already. */
 async function pictureDesign(design: CadDesign): Promise<void> {
   const { bodies, building, problem, mode, pickingFor } = useCad.getState()
   if (building || problem || bodies.length === 0 || mode !== 'model' || pickingFor) return
   const group = new Group()
   for (const body of bodies) {
     const color = design.parts.find(({ id }) => id === body.id)?.color ?? '#ffffff'
-    group.add(new Mesh(geometryOfBody({ corners: body.corners, points: body.points.slice() }), new MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 })))
+    group.add(new Mesh(geometryOfBody({ corners: body.corners, points: body.points.slice(), normals: body.normals.slice() }), new MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 })))
   }
-  // FreeCAD counts upwards along Z.
+  // CAD counts upwards along Z.
   group.rotation.x = -Math.PI / 2
   const picture = await pictureOf(new Group().add(group))
   if (picture) useFiling.getState().setPicture({ kind: 'designs', id: design.id }, picture, design.updatedAt)

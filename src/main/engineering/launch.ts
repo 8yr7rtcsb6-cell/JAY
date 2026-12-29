@@ -25,7 +25,7 @@ function environment(folder: string, command: string): NodeJS.ProcessEnv {
     PYTHONDONTWRITEBYTECODE: '1',
     ...Object.fromEntries(
       ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TMPDIR', 'TEMP', 'TMP', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
-        'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'FREECAD_USER_HOME', 'FREECAD_USER_DATA', 'FREECAD_USER_TEMP', 'BLENDER_USER_RESOURCES'
+        'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'BLENDER_USER_RESOURCES'
       ].map((name) => [name, home])
     )
   }

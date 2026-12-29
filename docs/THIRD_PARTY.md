@@ -1,6 +1,6 @@
 # Licences
 
-JAY Mark I, version 0.3.0.
+JAY Mark I, version 0.4.0.
 
 ## JAY itself
 
@@ -42,7 +42,7 @@ AI models that you download through Ollama have their own licences. Ollama shows
 
 ## Separate programs
 
-JAY starts Ollama, FreeCAD, Blender and OrcaSlicer when you have installed them. They aren't part of JAY. Their names, and those of Claude, ChatGPT, Gemini and the other services, belong to their owners. JAY isn't connected with or endorsed by any of them.
+JAY starts Ollama, Blender and OrcaSlicer when you have installed them. They aren't part of JAY. Their names, and those of Claude, ChatGPT, Gemini and the other services, belong to their owners. JAY isn't connected with or endorsed by any of them.
 
 ## Packages
 

@@ -2,6 +2,9 @@ import type {
   CadBody, CadDesign, Clash, Cut, DrawnView, Measurement, Shifts, StepImport, Target
 } from '@shared/cad'
 import type { MeshResult, MeshStep, WorkerId } from '@shared/engineering'
+import type { CadEngine } from '../cad/client'
+import { bodyKey, isOwnBody } from '../cad/keep'
+import type { CadAnswer, CadTask } from '../cad/tasks'
 import { readBodies, readClashes, readMeasurement, readMeshFacts, readMeshFactsList, readStepParts, readViews } from './results'
 import { cancelled } from './launch'
 import type { Finished, Job, Runner } from './runner'
@@ -20,17 +23,22 @@ export interface Workshop {
   /** Stops what runs and what waits. */
   cancel: (tool: WorkerId) => void
   cancelAll: () => void
+  /** Ends the CAD engine. */
+  close: () => void
 }
 
 interface Dependencies {
   run: Runner
   toolbox: Toolbox
   steps: StepStore
+  /** Starts JAY’s own CAD engine. */
+  createEngine: () => CadEngine
 }
 
-export function createWorkshop({ run, toolbox, steps }: Dependencies): Workshop {
-  const queues: Record<WorkerId, Promise<unknown>> = { freecad: Promise.resolve(), blender: Promise.resolve() }
-  const waiting: Record<WorkerId, Set<AbortController>> = { freecad: new Set(), blender: new Set() }
+export function createWorkshop({ run, toolbox, steps, createEngine }: Dependencies): Workshop {
+  const engine = createEngine()
+  const queues: Record<WorkerId, Promise<unknown>> = { blender: Promise.resolve() }
+  const waiting: Record<WorkerId, Set<AbortController>> = { blender: new Set() }
   let building: AbortController | null = null
 
   /** One job per program at a time, because each may want all of the processor and much memory. */
@@ -51,40 +59,37 @@ export function createWorkshop({ run, toolbox, steps }: Dependencies): Workshop 
     return done
   }
 
-  /** The recipe as the worker reads it: bodies from STEP files are handed over as files. */
-  async function recipe(design: CadDesign, shifts: Shifts = {}): Promise<{ design: object; files: Record<string, Uint8Array> }> {
-    const files: Record<string, Uint8Array> = {}
-    const names = new Map<string, string>()
-    const parts = []
-    for (const part of design.parts) {
-      const features = []
-      for (const feature of part.features) {
-        if (feature.do !== 'body') {
-          features.push(feature)
-          continue
-        }
-        const { source, index } = feature
-        const key = `${source}/${index}`
-        const name = names.get(key) ?? `body-${names.size}.brep`
-        if (!names.has(key)) {
-          names.set(key, name)
-          files[name] = await steps.body(source, index)
-        }
-        features.push({ do: 'body', mode: feature.mode, file: name })
-      }
-      parts.push({ ...part, features, shift: shifts[part.id] ?? [0, 0, 0] })
-    }
-    return { design: { parts }, files }
+  /** One CAD task at a time, and the newest build is the only one that still matters. */
+  let turn: Promise<unknown> = Promise.resolve()
+  const cadJobs = new Set<AbortController>()
+  function cad<T>(task: CadTask, use: (answer: CadAnswer) => T | Promise<T>, control = new AbortController()): Promise<T> {
+    cadJobs.add(control)
+    const keys = 'parts' in task ? task.parts.flatMap(({ features }) => features.flatMap((feature) => (feature.do === 'body' ? [bodyKey(feature)] : []))) : []
+    const done = turn.then(async () => use(await engine.run(task, keys, bodyOf, control.signal))).finally(() => cadJobs.delete(control))
+    turn = done.catch(() => undefined)
+    return done
   }
 
-  async function cad<T>(
-    data: Record<string, unknown>,
-    design: CadDesign,
-    use: (finished: Finished) => T | Promise<T>,
-    more: { shifts?: Shifts; control?: AbortController } = {}
-  ): Promise<T> {
-    const ready = await recipe(design, more.shifts)
-    return work({ tool: 'freecad', data: { ...data, design: ready.design }, files: ready.files, seconds: 120 }, use, more.control)
+  const rereading = new Map<string, Promise<void>>()
+  /** Bodies from before JAY had its own engine are read again from the original file, which JAY kept. */
+  async function bodyOf(key: string): Promise<Uint8Array> {
+    const [source = '', index] = key.split('/')
+    const bytes = await steps.body(source, Number(index))
+    if (isOwnBody(bytes)) return bytes
+    const again = rereading.get(source) ?? reread(source).finally(() => rereading.delete(source))
+    rereading.set(source, again)
+    await again
+    return steps.body(source, Number(index))
+  }
+  /** On an engine of its own, because the other one is waiting for this. */
+  async function reread(source: string): Promise<void> {
+    const own = createEngine()
+    try {
+      const { files } = await own.run({ do: 'read', bytes: await steps.original(source) }, [], bodyOf, new AbortController().signal)
+      await steps.renew(source, files)
+    } finally {
+      own.close()
+    }
   }
 
   const cancel = (tool: WorkerId): void => waiting[tool].forEach((control) => control.abort())
@@ -94,31 +99,17 @@ export function createWorkshop({ run, toolbox, steps }: Dependencies): Workshop 
       building?.abort()
       const control = new AbortController()
       building = control
-      return cad(
-        { task: 'build', ...(cut ? { cut } : {}) },
-        design,
-        async ({ result, file }) => readBodies(result, await file('result.bin')),
-        { control }
-      )
+      return cad({ do: 'build', parts: design.parts, cut }, ({ result, files: [bytes] }) => readBodies(result, bytes ?? new Uint8Array()), control)
     },
-    measure: ({ design, cut, targets }) =>
-      cad({ task: 'measure', targets, ...(cut ? { cut } : {}) }, design, ({ result }) => readMeasurement(result)),
-    clashes: (design) => cad({ task: 'clashes' }, design, ({ result }) => readClashes(result)),
-    draw: ({ design, cut, shifts }) =>
-      cad(
-        { task: 'drawing', views: ['front', 'top', 'right', 'iso'], ...(cut ? { cut } : {}) },
-        design,
-        ({ result }) => readViews(result),
-        { shifts }
-      ),
-    exportStep: (design) => cad({ task: 'step' }, design, ({ file }) => file('result.step')),
+    measure: ({ design, cut, targets }) => cad({ do: 'measure', parts: design.parts, cut, targets }, ({ result }) => readMeasurement(result)),
+    clashes: ({ parts }) => cad({ do: 'clashes', parts }, ({ result }) => readClashes(result)),
+    draw: ({ design, cut, shifts }) => cad({ do: 'drawing', parts: design.parts, cut, shifts }, ({ result }) => readViews(result)),
+    exportStep: ({ parts }) => cad({ do: 'step', parts }, ({ files: [bytes] }) => new Uint8Array(bytes ?? [])),
     async importStep(bytes) {
       checkStep(bytes)
-      return work({ tool: 'freecad', data: { task: 'read' }, files: { 'input.step': bytes }, seconds: 240 }, async ({ result, file }) => {
+      return cad({ do: 'read', bytes }, async ({ result, files }) => {
         const parts = readStepParts(result)
-        const bodies: Uint8Array[] = []
-        for (const { index } of parts) bodies.push(await file(`body-${index}.brep`))
-        return { source: await steps.add(bytes, bodies), parts, skipped: Number(result['skipped']) || 0 }
+        return { source: await steps.add(bytes, files), parts, skipped: Number(result['skipped']) || 0 }
       })
     },
     mesh: ({ step, meshes }) =>
@@ -137,8 +128,12 @@ export function createWorkshop({ run, toolbox, steps }: Dependencies): Workshop 
       ),
     cancel,
     cancelAll: () => {
-      cancel('freecad')
       cancel('blender')
+      cadJobs.forEach((control) => control.abort())
+    },
+    close: () => {
+      cadJobs.forEach((control) => control.abort())
+      engine.close()
     }
   }
 }

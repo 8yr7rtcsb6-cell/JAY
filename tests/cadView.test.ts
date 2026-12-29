@@ -90,6 +90,7 @@ describe('bodies', () => {
   const body: CadBody = {
     id: 'a', solids: 1, volume: 1, area: 1, center: [0, 0, 0], min: [0, 0, 0], max: [9, 1, 0],
     points: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 9, 9]),
+    normals: new Float32Array(12),
     corners: new Uint32Array([0, 1, 2, 1, 2, 3]),
     lines: new Float32Array([0, 0, 0, 1, 0, 0, 5, 5, 5, 6, 6, 6, 7, 7, 7]),
     faces: [{ kind: 'plane', area: 1, middle: [0, 0, 0], corners: 3 }, { kind: 'plane', area: 1, middle: [0, 0, 0], corners: 3 }],
@@ -120,7 +121,7 @@ describe('on the way to the workspace', () => {
     })
     const points = new Float32Array([0, 0, 0, 10, 0, 0, 0, 20, 0, 0, 0, 25])
     const body: CadBody = {
-      id: 'p', solids: 1, volume: 1, area: 1, center: [0, 0, 0], min: [0, 0, 0], max: [10, 20, 25], points: points.slice(),
+      id: 'p', solids: 1, volume: 1, area: 1, center: [0, 0, 0], min: [0, 0, 0], max: [10, 20, 25], points: points.slice(), normals: new Float32Array(12).fill(0.57735),
       corners: new Uint32Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]), lines: new Float32Array(), faces: [], edges: []
     }
     const glb = await glbOf([{ id: 'p', name: 'Part', color: '#ffffff', position: [0, 0, 0], rotation: [0, 0, 0], shown: true, features: [] }], [body])

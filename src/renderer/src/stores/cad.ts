@@ -7,11 +7,15 @@ import { Refusal } from '@shared/fields'
 import { OBJECT_COLORS } from '@/features/stage/objects'
 import { newFeature, type Addable } from '@/lib/cad/features'
 import { beforeFeature, bringTogether, buildKey, explodeParts, middleCut, scaleShifts, toPart, wholeBox, type Picked } from '@/lib/cad/place'
+import { stlOfBodies, threeMfOf } from '@/lib/cad/printing'
 import { glbOf } from '@/lib/cad/shape'
 import { download } from '@/lib/download'
 import { persist } from '@/lib/persist'
 import { useAssets } from './assets'
 
+/** What a design can be saved as. STEP stays exact, the others are triangles for 3D printing. */
+export const CAD_FILES = { step: 'STEP, exact', '3mf': '3MF, for printing', stl: 'STL, for printing' } as const
+export type CadFile = keyof typeof CAD_FILES
 export type CadMode = 'model' | 'section' | 'drawing'
 interface Problem {
   message: string
@@ -85,7 +89,7 @@ interface CadState {
   findClashes: () => Promise<void>
   refresh: () => void
   importStep: (name: string, bytes: Uint8Array) => Promise<string | null>
-  exportStep: () => Promise<void>
+  exportAs: (kind: CadFile) => Promise<void>
   toWorkspace: () => Promise<boolean>
   dismiss: () => void
 }
@@ -126,6 +130,9 @@ export const useCad = create<CadState>()((set, get) => {
     if (!reply.cancelled) set({ notice: { text: reply.message, good: false } })
     return null
   }
+  /** The bodies of the whole model, without a section through it. */
+  const wholeOf = async (design: CadDesign): Promise<CadBody[] | null> =>
+    shownKey === buildKey(design, null) ? get().bodies : say(await window.jay.cad.build(design, null))
   const cutNow = (): Cut | null => (get().mode === 'section' ? get().cut : null)
   const hasBody = (design: CadDesign): boolean => design.parts.some(({ shown, features }) => shown && features.length > 0)
 
@@ -533,24 +540,32 @@ export const useCad = create<CadState>()((set, get) => {
         save([design, ...get().designs])
         show(design)
         if (skipped > 0) {
-          set({ notice: { text: `${skipped === 1 ? 'One entry' : `${skipped} entries`} had only surfaces or lines and was left out.`, good: false } })
+          set({ notice: { text: `${skipped === 1 ? 'One entry' : `${skipped} entries`} ${skipped === 1 ? 'has' : 'have'} no body JAY can follow, only surfaces, lines or damaged shapes. ${skipped === 1 ? 'It was' : 'They were'} left out.`, good: false } })
         }
       })
       return message
     },
-    exportStep: async () => {
+    exportAs: async (kind) => {
       const design = currentOf(get())
       if (!design) return
-      await during('Writing the STEP file', async () => {
-        const bytes = say(await window.jay.cad.exportStep(design))
-        if (bytes) download(new Blob([bytes], { type: 'model/step' }), `${design.name}.step`)
+      await during(`Writing the ${kind.toUpperCase()} file`, async () => {
+        if (kind === 'step') {
+          const bytes = say(await window.jay.cad.exportStep(design))
+          if (bytes) download(new Blob([bytes], { type: 'model/step' }), `${design.name}.step`)
+          return
+        }
+        const whole = await wholeOf(design)
+        if (!whole) return
+        const bytes = kind === 'stl' ? stlOfBodies(whole) : await threeMfOf(design.name, design.parts, whole)
+        download(new Blob([bytes], { type: `model/${kind}` }), `${design.name}.${kind}`)
       })
+      refresh()
     },
     toWorkspace: async () => {
       const design = currentOf(get())
       if (!design) return false
       const done = await during('Making a model for the workspace', async () => {
-        const whole = shownKey === buildKey(design, null) ? get().bodies : say(await window.jay.cad.build(design, null))
+        const whole = await wholeOf(design)
         if (!whole) return false
         return useAssets.getState().placeDesign(design, await glbOf(design.parts, whole))
       })

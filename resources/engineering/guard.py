@@ -1,4 +1,4 @@
-"""Closes doors that no job needs. Runs inside FreeCAD and Blender before anything else.
+"""Closes doors that no job needs. Runs inside Blender before anything else.
 
 This covers what Python can do. Together with the empty folder, the bare environment and the time
 limit set by JAY, a damaged or hostile file has little to reach.

@@ -8,14 +8,14 @@ function describe({ state, version, path }: ToolStatus): string {
   return state === 'missing' ? 'Not found on this computer' : `${path} is there, but a test job failed`
 }
 
-/** FreeCAD, Blender and OrcaSlicer: whether they work, and where they are. */
+/** Blender and OrcaSlicer: whether they work, and where they are. */
 export function ToolSettings(): React.JSX.Element {
   const { tools, looking, look, choose, forget } = useTools()
   useEffect(() => void look(), [look])
   return (
     <>
       <p className="text-sm text-mute">
-        All three are optional, free and open source. JAY starts them in the background for one job at a time, in an empty folder and without your
+        Both are optional, free and open source. JAY starts them in the background for one job at a time, in an empty folder and without your
         settings or add-ons. They get checked numbers and files, never a script.
       </p>
       {TOOLS.map((id) => {

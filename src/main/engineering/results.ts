@@ -69,13 +69,14 @@ const edge = (value: unknown): CadEdge => {
 const sum = (numbers: number[]): number => numbers.reduce((total, next) => total + next, 0)
 
 export function readBodies(result: Record<string, unknown>, bytes: Uint8Array<ArrayBuffer>): CadBody[] {
-  const [points = 0, corners = 0, lines = 0] = list(result['lengths']).map(count)
-  if ((points + corners + lines) * 4 !== bytes.length) return fail()
+  const [points = 0, corners = 0, lines = 0, normals = 0] = list(result['lengths']).map(count)
+  if ((points + corners + lines + normals) * 4 !== bytes.length || normals !== points) return fail()
   // Every computer JAY runs on stores numbers the way the worker writes them.
   const allPoints = new Float32Array(bytes.buffer, 0, points)
   const allCorners = new Uint32Array(bytes.buffer, points * 4, corners)
   const allLines = new Float32Array(bytes.buffer, (points + corners) * 4, lines)
-  if (!allPoints.every(Number.isFinite) || !allLines.every(Number.isFinite)) return fail()
+  const allNormals = new Float32Array(bytes.buffer, (points + corners + lines) * 4, normals)
+  if (![allPoints, allLines, allNormals].every((numbers) => numbers.every(Number.isFinite))) return fail()
   let [atPoint, atCorner, atLine] = [0, 0, 0]
   const bodies = list(result['parts']).map((value): CadBody => {
     const part = record(value)
@@ -85,6 +86,7 @@ export function readBodies(result: Record<string, unknown>, bytes: Uint8Array<Ar
     const [ownPoints, ownCorners, ownLines] = [own * 3, sum(faces.map((entry) => entry.corners)), sum(edges.map((entry) => entry.points)) * 3]
     const body: CadBody = {
       id: words(part['id']),
+      normals: allNormals.slice(atPoint, atPoint + ownPoints),
       points: allPoints.slice(atPoint, (atPoint += ownPoints)),
       corners: allCorners.slice(atCorner, (atCorner += ownCorners)),
       lines: allLines.slice(atLine, (atLine += ownLines)),

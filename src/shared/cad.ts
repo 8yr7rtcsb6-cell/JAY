@@ -2,11 +2,11 @@ import { flag, isRecord, listOf, number, oneOf, readShape, Refusal, shape, text,
 import type { Vec3 } from './scene'
 
 /**
- * An editable CAD design is a recipe: a list of parts, each made by a list of features. FreeCAD
- * follows it from the start every time, so any number can still be changed later. A mesh model has
- * no recipe, only triangles.
+ * An editable CAD design is a recipe: a list of parts, each made by a list of features. JAY's
+ * CAD engine (`src/main/cad`) follows it from the start every time, so any number can still be changed
+ * later. A mesh model has no recipe, only triangles.
  *
- * This file is the whole vocabulary. What isn't in here can't be asked of FreeCAD.
+ * This file is the whole vocabulary. What isn't in here can't be asked of the engine.
  * Lengths are millimetres, angles are degrees, and Z points up as in every CAD program.
  */
 
@@ -14,6 +14,8 @@ export const CAD_LIMITS = {
   parts: 500,
   features: 200,
   points: 200,
+  /** Of a repeated part. */
+  copies: 200,
   /** Bytes of a STEP file. */
   step: 100 * 1024 * 1024
 }
@@ -84,9 +86,12 @@ export const HEADS = ['plain', 'counterbore', 'countersink'] as const
 export const EDGE_SETS = ['all', 'vertical', 'top', 'bottom', 'picked'] as const
 export type EdgeSet = (typeof EDGE_SETS)[number]
 
+export const OPENINGS = ['none', ...SIDES] as const
+export const WAYS = ['line', 'circle'] as const
+
 const mode = oneOf(JOINS)
 const edges = { edges: oneOf(EDGE_SETS), size: length }
-/** The middles of picked edges, seen from the part. FreeCAD numbers edges anew after every change. */
+/** The middles of picked edges, seen from the part. Edges get new numbers with every change. */
 const near = { near: listOf(vector, CAD_LIMITS.points) }
 
 const FEATURES = {
@@ -100,6 +105,12 @@ const FEATURES = {
   ),
   fillet: shape(edges, near),
   chamfer: shape(edges, near),
+  /** Leaves only walls. One side can stay open. */
+  hollow: shape({ thickness: length }, { open: oneOf(OPENINGS) }),
+  /** Adds the mirror image, or keeps only that. */
+  mirror: shape({ axis: oneOf(AXES) }, { at: place, alone: flag }),
+  /** Copies of the part so far, in a row or around an axis. `at` is where that axis goes through. */
+  repeat: shape({ way: oneOf(WAYS), axis: oneOf(AXES), count: whole(2, CAD_LIMITS.copies) }, { spacing: length, angle: number(0.1, 360), at: point }),
   combine: shape({ mode, part: id }, {}),
   /** A body from a STEP file. */
   body: shape({ mode, source: id, index: whole(0, CAD_LIMITS.parts - 1) }, {})
@@ -122,6 +133,7 @@ export function parseFeature(value: unknown): Feature {
   if ((feature.do === 'fillet' || feature.do === 'chamfer') && feature.edges === 'picked' && !feature.near) {
     throw new Refusal('Pick at least one edge')
   }
+  if (feature.do === 'repeat' && feature.way === 'line' && !feature.spacing) throw new Refusal('Copies in a row need a distance')
   return feature
 }
 
@@ -245,7 +257,7 @@ export function parseShifts(value: unknown): Shifts {
 export const FACE_KINDS = ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'other'] as const
 export const EDGE_LINES = ['line', 'circle', 'other'] as const
 
-/** Exact values from FreeCAD, not measured on triangles. */
+/** Worked out from the true surfaces, not measured on triangles. */
 export interface CadFace {
   kind: (typeof FACE_KINDS)[number]
   area: number
@@ -276,6 +288,8 @@ export interface CadBody {
   id: string
   /** Everything is where it belongs in the assembly. */
   points: Float32Array<ArrayBuffer>
+  /** Which way the true surface faces at each point, for the light. */
+  normals: Float32Array<ArrayBuffer>
   corners: Uint32Array<ArrayBuffer>
   lines: Float32Array<ArrayBuffer>
   faces: CadFace[]

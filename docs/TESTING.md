@@ -1,6 +1,6 @@
 # What is tested, and what isn't
 
-JAY Mark I, version 0.3.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
+JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
 
 ## Simulated, not real
 
@@ -23,7 +23,7 @@ JAY Mark I, version 0.3.0, public beta. Everything here was checked by automatic
 ## Never tried
 
 - **The Windows and ARM Linux versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
-- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and version 0.3.0 not at all
+- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and versions 0.3.0 and 0.4.0 not at all
 - **How fast it is on a Mac, on Windows or with a graphics card.** All times in the release notes are from the one test computer. Following hands with the graphics card worked there only with a slow imitation of one
 - **The `.rpm` package,** and any Linux other than Ubuntu 24.04
 - **A normal Ubuntu desktop.** It limits sandboxes more than the test container did. The `.deb` brings a rule for that, which was installed but never put to the test
@@ -48,7 +48,8 @@ JAY Mark I, version 0.3.0, public beta. Everything here was checked by automatic
 - Speech recognition with Whisper, voices with Piper, and “Hey JAY”, with recorded and computer-made speech
 - Hand tracking on photos and renderings. Without a graphics card it managed about 14 pictures a second
 - Camera controls and the permission for every picture, with an artificial camera
-- FreeCAD 26.3, Blender 4.0 and OrcaSlicer on Linux
+- JAY's own CAD engine: volumes worked out by hand, 23 parts and 36 STEP files compared with FreeCAD, and STEP, 3MF and STL files from JAY opened there. It has not seen files from SolidWorks, Fusion, Onshape or other programs yet
+- Blender 4.0 and OrcaSlicer on Linux
 - Skills in their sandbox, with packages from the real npm
 - Recovery after JAY is killed, its window crashes, its database is damaged, or it fails to start
 - On Ubuntu 24.04: installing the `.deb`, starting it with its sandbox, and removing it, which left the work in place. The `.tar.gz` too

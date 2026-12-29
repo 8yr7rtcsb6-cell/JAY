@@ -43,7 +43,8 @@ src/main/       Node side.
   cloud/        Paid services: key vault, adapters, prices, spending limits, usage
   computer/     Applications, files, documents, websites, reminders and screen: permissions, offers, activity log
   assets/       3D asset library: checks, exact copies of the originals
-  engineering/  FreeCAD, Blender and OrcaSlicer: finding them, one process per job, STEP originals
+  cad/          JAY's own CAD engine: solids, features, drawings, STEP. Runs in a worker thread
+  engineering/  The workshop for CAD and Blender, OrcaSlicer: finding programs, one process per job, STEP originals
   forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
   skills/       Skill Inventor: stages, sandbox, packages, versions
   ultron/       ULTRON: what breaks, why, repairs of JAY's own code, recovery
@@ -62,7 +63,7 @@ src/renderer/src/
   lib/          Helpers, and physics/ with the simulation
 resources/voice/  Bundled wake word and speech detection models, see its NOTICE.md
 resources/hands/  Bundled hand model, see its NOTICE.md
-resources/engineering/  The Python workers that run inside FreeCAD and Blender
+resources/engineering/  The Python worker that runs inside Blender
 src/web/        The web page: signing in, the account and the administration (`page/`), and the gateway that holds the cookie
 supabase/functions/jay/  JAY's server: accounts, sessions, limits, roles, the cloud copy
 supabase/migrations/  Its database
@@ -131,16 +132,23 @@ Dropped files → `lib/models/gather.ts` (finds what belongs together) → main 
 
 ### CAD and Blender
 
-`stores/cad.ts` → `window.jay.cad` → `engineering/workshop.ts` → `runner.ts` → `freecad_worker.py`. Both programs are optional: without them everything else works, and the interface says what is missing.
+`stores/cad.ts` → `window.jay.cad` → `engineering/workshop.ts` → `cad/client.ts` → `cad/worker.ts` → `cad/tasks.ts`. Meshes go to Blender instead, through `runner.ts`, which is optional.
 
-- **A CAD design is data, a mesh is triangles.** `CadDesign` in `shared/cad.ts` is a list of features with numbers, and FreeCAD builds all of it again after each change. What lands in the workspace is a mesh, and `made` on its asset says which design it came from. Never call a mesh a CAD design.
-- **Workers get data, never code.** A job is a `job.json` with a task from a fixed list. Validate with `parseDesign` or `parseMeshStep` in the main process, and let the worker refuse what it doesn't know. No macros, expressions, file names or Python from anywhere.
-- **One process per job,** in an empty folder under the account's `jobs`, emptied afterwards. The files in it are readable while the job runs, because FreeCAD and Blender can't open sealed ones, with a bare environment, a time limit and its own process group, so a hang takes nothing along. `guard.py` runs first and closes network and programs for Python. It doesn't cover the C++ side, so don't promise a full sandbox.
-- STEP originals are kept exactly, read-only and with a checksum, like assets. Their bodies become a `body` feature.
-- Worker errors are codes. `results.ts` and `workshop.ts` turn them into sentences and point to the part and step.
-- FreeCAD and the CAD view have Z up, the workspace has Y up. `glbOf` and `meshTools.ts` turn between them. Rotations go around the fixed X, then Y, then Z axis, in the worker and in `lib/cad/place.ts` alike.
-- `cad/viewer.ts` keeps the order of faces and edges from FreeCAD, because a pick is a position in that list. Edges for a fillet are picked from the part as it was before it (`beforeFeature`) and saved as places, not as positions.
-- Tests with the real programs run when they are on the `PATH` and are skipped otherwise. Run them after changing a worker.
+- **The engine is JAY's own.** The user asked for that, so never add OpenCascade, FreeCAD, Manifold, a CAD package or part of one. FreeCAD may check results on a developer's computer, and nothing in JAY may need it.
+- **A CAD design is data, a mesh is triangles.** `CadDesign` in `shared/cad.ts` is a list of features with numbers. What lands in the workspace is a mesh, and `made` on its asset says which design it came from. Never call a mesh a CAD design.
+- **A solid** (`solid.ts`) is a closed set of flat facets that share corner numbers, and every facet knows the true `Surface` it lies on. So radii, axes, areas and volumes of planes and round shapes are exact, although the picture has at least 48 pieces per turn. Where two round shapes cross, the line is only as exact as the facets. Don't promise more.
+- **Every operation ends closed or is refused.** `isClosed` is checked, and a `Refused` with a code from `messages.ts` tells the user why. Never hand on a body with a gap.
+- **Corners are equal by identity, not by nearly the same numbers.** Two points with a difference in the twelfth decimal made holes before. Tolerance is `NEAR`, in one place.
+- **The worker** starts with the first design, keeps bodies and finished steps, and ends after five idle minutes, so it costs nothing at a start. Only `keep.ts` and `client.ts` may be imported from the rest of the main process: everything else in `cad/` would land in the first bundle. Long loops call `pause()`, or a cancelled job goes on until it is ended.
+- **STEP:** `stepText.ts` reads the format, `stepRead.ts` the shapes, `sheets.ts` and `curves.ts` free surfaces, `stepWrite.ts` writes. Files are hostile: every loop over something from a file needs an end. Originals are kept exactly, read-only and with a checksum, and their bodies become a `body` feature. Bodies from the time of FreeCAD are read again from the original (`steps.renew`). The order of parts and bodies is a contract, because designs store the index.
+- Worker errors are codes. `messages.ts` turns them into sentences, and `where` points to the part and step.
+- CAD has Z up, the workspace has Y up. `glbOf` and `meshTools.ts` turn between them. Rotations go around the fixed X, then Y, then Z axis, in the engine and in `lib/cad/place.ts` alike.
+- `cad/viewer.ts` keeps the order of faces and edges from the engine, because a pick is a position in that list. Edges for a fillet are picked from the part as it was before it (`beforeFeature`) and saved as places, not as positions.
+- `lib/cad/sketch.ts` is drawing without React, `SketchPad.tsx` the area. `lib/cad/printing.ts` writes STL and 3MF, where neighbours have to share corners.
+- **Blender gets data, never code.** A job is a `job.json` with a task from a fixed list, checked by `parseMeshStep`. No macros, expressions, file names or Python from anywhere. One process per job, in an empty folder under the account's `jobs`, with a bare environment, a time limit and its own process group. `guard.py` closes network and programs for Python. It doesn't cover the C++ side, so don't promise a full sandbox.
+- Tests with real programs run when they are on the `PATH` and are skipped otherwise.
+
+Tests: `cadEngine.test.ts` and `cadShapes.test.ts` (geometry against results worked out by hand), `cadWorkshop.test.ts` (measuring, drawings, STEP, the thread), `cadSketch.test.ts`.
 
 ### Forge
 
@@ -401,7 +409,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 
 ### Releases
 
-This is **JAY Mark I, version 0.3.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.4.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
@@ -418,7 +426,7 @@ This is **JAY Mark I, version 0.3.0**, a public beta. The number is in `package.
 - **New section:** add it to `app/sections.ts` and to `SectionView` in `App.tsx`.
 - **New 3D object:** add its kind to `SHAPE_KINDS` in `shared/scene.ts`, its geometry to `SHAPE_INFO` in `stage/objects.ts` and its icon to `ObjectIcon.tsx`.
 - **New physics link:** add it to `shared/physics.ts` with its check, to `planFor`, `engine.ts`, `LinkMarks` and `LinksTab.tsx`. Then test it against a result you worked out by hand.
-- **New CAD feature:** add its fields to `shared/cad.ts`, a function to `freecad_worker.py`, its name, text and start values to `lib/cad/features.ts` and a form to `cad/FeatureForm.tsx`. Then test it against a volume you worked out by hand.
+- **New CAD feature:** add its fields to `shared/cad.ts`, a function to `src/main/cad/features.ts`, its name, text and start values to `lib/cad/features.ts` and a form to `cad/FeatureForm.tsx`. Then test it against a volume you worked out by hand.
 - **New machine link:** add it to `LINK_INFO` in `shared/forge.ts`, a file in `forge/links/` and a case in `createLink`. Test refusals, a changed file and every state, not only the good case.
 - **New Blender step:** add it to `shared/engineering.ts`, `blender_worker.py` and `stage/MeshTools.tsx`.
 - **Changing JAY's character:** edit `assistant/persona.ts`. Then try it on a real model with a light, a neutral and a sad message, because small models follow examples more than adjectives.

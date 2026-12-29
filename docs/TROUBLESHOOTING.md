@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.3.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.4.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 
@@ -53,7 +53,8 @@ JAY Mark I, version 0.3.0, public beta. JAY tries to say what went wrong and wha
 - **A file is refused:** JAY says why. The limits are 200 MB and 2 million triangles. Simplify the model first, for example in Blender
 - **It is slow:** choose **Automatic** or **Fast** under **Settings → 3D quality**. Models above about 500,000 triangles need a real graphics card
 - **A model has the wrong size:** STL, OBJ and PLY don't say their unit. Correct it in the details of the model
-- **CAD is grey:** install FreeCAD, or pick it under **Settings → Engineering**
+- **A CAD step is marked:** JAY's engine couldn't do it, and says why. Try a smaller size, fewer edges at once, or another order of the steps
+- **A STEP file isn't read, or parts are missing:** JAY's engine doesn't know every kind of surface yet. Saving the file as AP214 in the other program can help
 
 ## Machines
 

@@ -251,6 +251,8 @@ export const PROTECTED: readonly { path: string; why: string }[] = [
   { path: 'src/main/skills/', why: 'it keeps skills in their sandbox' },
   { path: 'src/main/forge/', why: 'it guards real machines' },
   { path: 'src/main/engineering/', why: 'it starts other programs' },
+  { path: 'src/main/cad/bodyFile.ts', why: 'it checks stored CAD bodies' },
+  { path: 'src/main/cad/client.ts', why: 'it limits the time and memory of the CAD engine' },
   { path: 'src/main/cloud/', why: 'it handles your API keys' },
   { path: 'src/main/sync/', why: 'it handles your online account' },
   { path: 'src/main/account/', why: 'it handles your online account and JAY’s administration' },

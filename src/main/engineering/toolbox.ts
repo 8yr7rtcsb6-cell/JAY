@@ -1,5 +1,5 @@
 import { access, constants, readdir, stat } from 'node:fs/promises'
-import { basename, delimiter, dirname, join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { TOOL_INFO, TOOLS, type ToolId, type ToolStatus } from '@shared/engineering'
 import { isRecord } from '../services/guards'
 import type { JsonFile } from '../services/jsonFile'
@@ -34,13 +34,12 @@ async function versions(folder: string, name: RegExp): Promise<string[]> {
 }
 
 const NAMES: Record<ToolId, string[]> = {
-  freecad: ['freecadcmd', 'FreeCADCmd', 'freecadcmd-daily'],
   blender: ['blender'],
   orcaslicer: ['orca-slicer', 'OrcaSlicer', 'orcaslicer']
 }
-const APPS: Record<ToolId, string> = { freecad: 'FreeCAD.app', blender: 'Blender.app', orcaslicer: 'OrcaSlicer.app' }
+const APPS: Record<ToolId, string> = { blender: 'Blender.app', orcaslicer: 'OrcaSlicer.app' }
 
-/** Where the programs usually are. FreeCAD's version without a window is a program of its own. */
+/** Where the programs usually are. */
 async function usualPlaces(tool: ToolId): Promise<string[]> {
   const { env, platform } = process
   if (platform === 'win32') {
@@ -48,7 +47,6 @@ async function usualPlaces(tool: ToolId): Promise<string[]> {
     const found: string[] = []
     for (const root of roots) {
       if (tool === 'orcaslicer') found.push(join(root, 'OrcaSlicer', 'orca-slicer.exe'))
-      else if (tool === 'freecad') found.push(...(await versions(root, /^FreeCAD/i)).map((folder) => join(folder, 'bin', 'freecadcmd.exe')))
       else found.push(...(await versions(join(root, 'Blender Foundation'), /^Blender/i)).map((folder) => join(folder, 'blender.exe')))
     }
     return found
@@ -62,22 +60,12 @@ async function usualPlaces(tool: ToolId): Promise<string[]> {
 }
 
 const insideApp = (tool: ToolId, app: string): string[] =>
-  tool === 'freecad'
-    ? [join(app, 'Contents', 'Resources', 'bin', 'freecadcmd'), join(app, 'Contents', 'MacOS', 'FreeCADCmd')]
-    : [join(app, 'Contents', 'MacOS', tool === 'blender' ? 'Blender' : 'OrcaSlicer')]
+  [join(app, 'Contents', 'MacOS', tool === 'blender' ? 'Blender' : 'OrcaSlicer')]
 
-/** People pick the icon they know. For FreeCAD the program without a window sits beside it. */
-function meant(tool: ToolId, path: string): string[] {
-  if (/\.app\/?$/i.test(path)) return insideApp(tool, path)
-  if (tool === 'freecad' && /^freecad(?:\.exe)?$/i.test(basename(path))) {
-    const names = process.platform === 'win32' ? ['freecadcmd.exe', 'FreeCADCmd.exe'] : ['freecadcmd', 'FreeCADCmd']
-    return names.map((name) => join(dirname(path), name))
-  }
-  return [path]
-}
+/** People pick the icon they know. */
+const meant = (tool: ToolId, path: string): string[] => (/\.app\/?$/i.test(path) ? insideApp(tool, path) : [path])
 
 const MISSING: Record<ToolId, string> = {
-  freecad: 'This needs FreeCAD, a free program. Install it, or pick it in Settings if you have it already.',
   blender: 'This needs Blender, a free program. Install it, or pick it in Settings if you have it already.',
   orcaslicer: 'This needs OrcaSlicer, a free program. Install it, or pick it in Settings if you have it already.'
 }
@@ -101,7 +89,7 @@ export async function createToolbox(file: JsonFile, run: Runner, checkSlicer: (p
         tool === 'orcaslicer'
           ? checkSlicer(path)
           : run(
-              { tool, command: path, data: tool === 'freecad' ? { task: 'check' } : { do: 'check', meshes: 0 }, seconds: 60 },
+              { tool, command: path, data: { do: 'check', meshes: 0 }, seconds: 60 },
               ({ result }) => (typeof result['version'] === 'string' ? result['version'].slice(0, 40) : '')
             )
       const version = await test.catch((error: unknown) => {

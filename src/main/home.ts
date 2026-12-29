@@ -44,6 +44,8 @@ import { createPresets } from './forge/presets'
 import { createPresetPlaces, createSlice, createSlicerCheck } from './forge/slicer'
 import { createForgeStore } from './forge/store'
 import createForgeWorker from './forge/worker?nodeWorker'
+import { createCadEngine } from './cad/client'
+import createCadWorker from './cad/worker?nodeWorker'
 import { createDesk } from './memory/desk'
 import { createBundler } from './skills/bundle'
 import { createSandbox, SANDBOX_ARGS } from './skills/client'
@@ -147,7 +149,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   await mkdir(join(folder, 'jobs'), { recursive: true })
   const slice = createSlice(join(folder, 'jobs'))
   const toolbox = await createToolbox(file('engineering.json'), run, createSlicerCheck(slice))
-  const workshop = createWorkshop({ run, toolbox, steps })
+  const workshop = createWorkshop({ run, toolbox, steps, createEngine: () => createCadEngine((options) => createCadWorker(options)) })
   const readableClipboard = {
     read: () => clipboard.readText(),
     clear: async (key: string) => {
@@ -409,6 +411,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     voice.cancelInstall()
     account.cancel()
     stopEverything()
+    workshop.close()
   }
 
   return {

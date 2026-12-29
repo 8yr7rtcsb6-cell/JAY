@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
-  AXES, EDGE_SETS, HEADS, PLANES, SIDES, type CadPart, type Feature, type FeatureOf, type Join, type Point, type Profile
+  AXES, EDGE_SETS, HEADS, OPENINGS, PLANES, SIDES, type CadPart, type Feature, type FeatureOf, type Join, type Point, type Profile
 } from '@shared/cad'
 import { Button } from '@/components/Button'
 import { NumberField } from '@/components/NumberField'
 import { newProfile, pointsOnCircle, pointsOnCorners, PROFILE_NAMES, readPoints, SCREWS, writePoints } from '@/lib/cad/features'
+import { flatLines } from '@/lib/cad/place'
 import { useCad } from '@/stores/cad'
+import { SketchPad } from './SketchPad'
 
 interface FormProps<F extends Feature = Feature> {
   feature: F
@@ -79,11 +81,22 @@ function PointList({ label, points, onCommit }: { label: string; points: Point[]
   )
 }
 
-function ProfileFields({ profile, across, up, onChange }: { profile: Profile; across: string; up: string; onChange: (profile: Profile) => void }): React.JSX.Element {
+function ProfileFields({ profile, across, up, seen, onChange }: { profile: Profile; across: string; up: string; seen?: (typeof PLANES)[number]; onChange: (profile: Profile) => void }): React.JSX.Element {
   const [x, y] = profile.at ?? [0, 0]
+  const [drawing, setDrawing] = useState(false)
+  const backdrop = (): Point[][] => {
+    const { bodies, designs, partId } = useCad.getState()
+    const part = designs.flatMap(({ parts }) => parts).find(({ id }) => id === partId)
+    const body = bodies.find(({ id }) => id === partId)
+    return seen && part && body ? flatLines(part, body, seen) : []
+  }
   return (
     <>
       <Choice label="Outline" value={profile.kind} options={PROFILE_NAMES} onPick={(kind) => onChange({ ...newProfile(kind), ...(profile.at ? { at: profile.at } : {}) })} />
+      <Button className="w-full py-1! text-sm" onClick={() => setDrawing(true)}>
+        Draw it
+      </Button>
+      {drawing && <SketchPad profile={profile} across={across} up={up} backdrop={backdrop()} onDone={onChange} onClose={() => setDrawing(false)} />}
       {(profile.kind === 'rectangle' || profile.kind === 'slot') && (
         <>
           <Num label="Width" value={profile.width} onCommit={(width) => onChange({ ...profile, width })} />
@@ -126,7 +139,7 @@ function ExtrudeForm({ feature, set }: FormProps<FeatureOf<'extrude'>>): React.J
     <>
       <Choice label="Result" value={feature.mode} options={MODES} onPick={(mode) => set({ ...feature, mode })} />
       <Choice label="Drawn on" value={feature.plane} options={named(PLANES, { top: 'Top (XY)', front: 'Front (XZ)', right: 'Side (YZ)' })} onPick={(plane) => set({ ...feature, plane })} />
-      <ProfileFields profile={feature.profile} across={across} up={up} onChange={(profile) => set({ ...feature, profile })} />
+      <ProfileFields profile={feature.profile} across={across} up={up} seen={feature.plane} onChange={(profile) => set({ ...feature, profile })} />
       <Num label="Distance" value={feature.distance} onCommit={(distance) => set({ ...feature, distance })} />
       <Num label="Starts at" value={feature.offset ?? 0} onCommit={(offset) => set({ ...feature, offset })} />
       <label className="flex items-center gap-2 text-mute">
@@ -273,6 +286,51 @@ function EdgeForm({ feature, set }: FormProps<FeatureOf<'fillet'> | FeatureOf<'c
   )
 }
 
+function HollowForm({ feature, set }: FormProps<FeatureOf<'hollow'>>): React.JSX.Element {
+  return (
+    <>
+      <Num label="Walls" value={feature.thickness} onCommit={(thickness) => set({ ...feature, thickness })} />
+      <Choice label="Open side" value={feature.open ?? 'none'} options={named(OPENINGS, { none: 'None, closed' })} onPick={(open) => set({ ...feature, open })} />
+    </>
+  )
+}
+
+const AXIS_NAMES = named(AXES, { x: 'X', y: 'Y', z: 'Z' })
+function MirrorForm({ feature, set }: FormProps<FeatureOf<'mirror'>>): React.JSX.Element {
+  return (
+    <>
+      <Choice label="Across" value={feature.axis} options={AXIS_NAMES} onPick={(axis) => set({ ...feature, axis })} />
+      <Num label="Mirror stands at" value={feature.at ?? 0} onCommit={(at) => set({ ...feature, at })} />
+      <label className="flex items-center gap-2 text-mute">
+        <input type="checkbox" checked={feature.alone ?? false} onChange={(event) => set({ ...feature, alone: event.target.checked })} className="accent-cyan" />
+        Keep only the image
+      </label>
+    </>
+  )
+}
+
+const AROUND = { x: ['Y', 'Z'], y: ['X', 'Z'], z: ['X', 'Y'] } as const
+function RepeatForm({ feature, set }: FormProps<FeatureOf<'repeat'>>): React.JSX.Element {
+  const [u, v] = feature.at ?? [0, 0]
+  const [across, up] = AROUND[feature.axis]
+  return (
+    <>
+      <Choice label="Copies" value={feature.way} options={{ line: 'In a row', circle: 'Around an axis' }} onPick={(way) => set({ ...feature, way, ...(way === 'line' ? { spacing: feature.spacing ?? 20 } : {}) })} />
+      <Choice label={feature.way === 'line' ? 'Along' : 'Around'} value={feature.axis} options={AXIS_NAMES} onPick={(axis) => set({ ...feature, axis })} />
+      <Num label="How many" unit="" value={feature.count} min={2} onCommit={(count) => set({ ...feature, count: Math.round(count) })} />
+      {feature.way === 'line' ? (
+        <Num label="Apart" value={feature.spacing ?? 20} onCommit={(spacing) => set({ ...feature, spacing })} />
+      ) : (
+        <>
+          <Num label="Angle" unit="°" value={feature.angle ?? 360} onCommit={(angle) => set({ ...feature, angle })} />
+          <Num label={`Axis at ${across}`} value={u} onCommit={(next) => set({ ...feature, at: [next, v] })} />
+          <Num label={`Axis at ${up}`} value={v} onCommit={(next) => set({ ...feature, at: [u, next] })} />
+        </>
+      )}
+    </>
+  )
+}
+
 function CombineForm({ feature, set, others }: FormProps<FeatureOf<'combine'>> & { others: CadPart[] }): React.JSX.Element {
   const editPart = useCad((state) => state.editPart)
   const other = others.find(({ id }) => id === feature.part)
@@ -311,6 +369,9 @@ export function FeatureForm({ feature, part, parts }: { feature: Feature; part: 
       {feature.do === 'revolve' && <RevolveForm feature={feature} set={set} />}
       {feature.do === 'hole' && <HoleForm feature={feature} set={set} />}
       {(feature.do === 'fillet' || feature.do === 'chamfer') && <EdgeForm feature={feature} set={set} />}
+      {feature.do === 'hollow' && <HollowForm feature={feature} set={set} />}
+      {feature.do === 'mirror' && <MirrorForm feature={feature} set={set} />}
+      {feature.do === 'repeat' && <RepeatForm feature={feature} set={set} />}
       {feature.do === 'combine' && <CombineForm feature={feature} set={set} others={parts.filter(({ id }) => id !== part.id)} />}
       {feature.do === 'body' && <p className="text-mute">An exact body from a STEP file. Its sizes are fixed, but you can add holes, fillets and more to it.</p>}
       {wrong && (
