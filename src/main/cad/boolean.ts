@@ -1,6 +1,6 @@
 import { gapToSide, nested, Region, viewOf, type Side, type Spot } from './flat'
 import { boxOf, EMPTY, edgeKey, isClosed, Pool, settle, tidyLoop, trace, type Facet, type Solid } from './solid'
-import { Finder } from './tree'
+import { Finder, Tree } from './tree'
 import { cross, dot, gap, gapToLine, mix, NEAR, nth, shareAlong, touching, type Box, type Vec } from './vec'
 
 /**
@@ -53,20 +53,60 @@ function sideBySide(solids: readonly Solid[]): Solid {
 
 /** Joins many bodies at once, such as the drills of a row of holes. */
 export function gather(solids: readonly Solid[]): Solid {
-  // Those that touch become one, the rest is put side by side in one go.
-  let groups: { solid: Solid; box: Box }[] = []
-  for (const solid of solids) {
-    if (solid.facets.length === 0) continue
-    let next = { solid, box: boxOf(solid) }
-    for (let i = groups.findIndex(({ box }) => touching(box, next.box)); i >= 0; i = groups.findIndex(({ box }) => touching(box, next.box))) {
-      const joined = combine(nth(groups, i).solid, next.solid, 'add')
-      groups = groups.filter((_, at) => at !== i)
-      next = { solid: joined, box: boxOf(joined) }
-    }
-    groups.push(next)
-  }
-  return sideBySide(groups.map(({ solid }) => solid))
+  const bodies = solids.filter(({ facets }) => facets.length > 0).map((solid) => ({ solid, box: boxOf(solid), finder: new Finder(solid), used: false }))
+  const tree = new Tree(bodies.map(({ box }) => box))
+  // Those that touch become one, one after the other. The rest is put side by side in one go, because joining costs the most.
+  return sideBySide(
+    bodies.flatMap((first) => {
+      if (first.used) return []
+      first.used = true
+      const group = [first]
+      for (const body of group) {
+        tree.near(body.box, (index) => {
+          const other = nth(bodies, index)
+          if (other.used || areApart(body, other)) return
+          other.used = true
+          group.push(other)
+        })
+      }
+      return [group.map(({ solid }) => solid).reduce((sum, solid) => combine(sum, solid, 'add'))]
+    })
+  )
 }
+
+interface Body {
+  solid: Solid
+  box: Box
+  finder: Finder
+}
+/** Whether neither touches the other or is inside it. A frame around a hole is apart from it, although their boxes aren't. */
+function areApart(a: Body, b: Body): boolean {
+  let meet = false
+  const [small, large] = a.solid.facets.length < b.solid.facets.length ? [a, b] : [b, a]
+  for (const box of small.finder.tree.boxes) {
+    if (!meet && touching(box, large.box)) large.finder.tree.near(box, () => (meet = true))
+  }
+  const inside = (one: Body, other: Body): boolean => startsOf(one.solid).some((p) => other.finder.isInside(p))
+  return !meet && !inside(a, b) && !inside(b, a)
+}
+
+/** One corner of each closed skin, because a body can be in several pieces. */
+function startsOf({ points, facets }: Solid): Vec[] {
+  const above = points.map((_, id) => id)
+  const top = (id: number): number => {
+    let at = id
+    while (nth(above, at) !== at) at = above[at] = nth(above, nth(above, at))
+    return at
+  }
+  for (const { loops } of facets) {
+    const to = top(nth(nth(loops, 0), 0))
+    for (const id of loops.flat()) above[top(id)] = to
+  }
+  return [...new Set(facets.map(({ loops }) => top(nth(nth(loops, 0), 0))))].map((id) => nth(points, id))
+}
+
+/** Whether looking at only a part of its sides is worth the search. */
+const isLarge = ({ loops }: Facet): boolean => loops.length > 8 || loops.reduce((sum, { length }) => sum + length, 0) > 64
 
 function attempt(a: Solid, b: Solid, mode: Mode): Solid | null {
   if (a.facets.length === 0 || b.facets.length === 0) return mode === 'add' ? (a.facets.length ? a : b) : mode === 'cut' ? a : EMPTY
@@ -111,8 +151,41 @@ function attempt(a: Solid, b: Solid, mode: Mode): Solid | null {
     return Math.abs(height) <= NEAR ? 0 : height
   }
 
+  /** Where a side goes through a plane, if it does. */
+  const crossingAt = (from: number, to: number, ha: number, hb: number): number | null => {
+    if (!((ha < 0 && hb > 0) || (ha > 0 && hb < 0))) return null
+    // Always worked out from the same end, so that both facets at this side get the same corner.
+    const id = pool.add(from < to ? mix(pool.at(from), pool.at(to), ha / (ha - hb)) : mix(pool.at(to), pool.at(from), hb / (hb - ha)))
+    tell(from, to, id)
+    return id
+  }
+  const boxOfPiece = ({ side, index }: Piece): Box => nth(bodies[side].finder.tree.boxes, index)
+  /** The sides of a facet that come near another one. A plate with many holes has thousands, and hardly any of them count. */
+  const sidesNear = function* (piece: Piece, other: Piece): Generator<[number, number]> {
+    const { low, high } = boxOfPiece(other)
+    const [from, to] = [piece.view(low), piece.view(high)]
+    for (const side of piece.region.between(from.v - NEAR, to.v + NEAR)) {
+      if (Math.max(side.a.u, side.b.u) >= from.u - NEAR && Math.min(side.a.u, side.b.u) <= to.u + NEAR) yield endsOf(piece, side)
+    }
+  }
+
   /** Where a facet's sides go through the plane of another one. */
-  const through = (piece: Piece, plane: Facet): Set<number> | 'level' | null => {
+  const through = (piece: Piece, other: Piece): Set<number> | 'level' | null => {
+    const plane = other.facet
+    if (isLarge(piece.facet)) {
+      const way = cross(piece.facet.normal, plane.normal)
+      if (dot(way, way) >= 1e-10) {
+        const near = new Set<number>()
+        for (const [from, to] of sidesNear(piece, other)) {
+          const [ha, hb] = [heightOver(plane, pool.at(from)), heightOver(plane, pool.at(to))]
+          if (ha === 0) near.add(from)
+          if (hb === 0) near.add(to)
+          const id = crossingAt(from, to, ha, hb)
+          if (id !== null) near.add(id)
+        }
+        return near
+      }
+    }
     let [below, over] = [false, false]
     const found = new Set<number>()
     const heights = piece.facet.loops.map((loop) =>
@@ -130,23 +203,17 @@ function attempt(a: Solid, b: Solid, mode: Mode): Solid | null {
       const row = nth(heights, at)
       for (let i = 0; i < loop.length; i++) {
         const j = (i + 1) % loop.length
-        const [ha, hb] = [nth(row, i), nth(row, j)]
-        if (!((ha < 0 && hb > 0) || (ha > 0 && hb < 0))) continue
-        const [from, to] = [nth(loop, i), nth(loop, j)]
-        // Always worked out from the same end, so that both facets at this side get the same corner.
-        const p = from < to ? mix(pool.at(from), pool.at(to), ha / (ha - hb)) : mix(pool.at(to), pool.at(from), hb / (hb - ha))
-        const id = pool.add(p)
-        tell(from, to, id)
-        found.add(id)
+        const id = crossingAt(nth(loop, i), nth(loop, j), nth(row, i), nth(row, j))
+        if (id !== null) found.add(id)
       }
     })
     return found
   }
 
   const meet = (f: Piece, g: Piece): void => {
-    const own = through(f, g.facet)
+    const own = through(f, g)
     if (own === null) return
-    const others = own === 'level' ? 'level' : through(g, f.facet)
+    const others = own === 'level' ? 'level' : through(g, f)
     if (others === null) return
     const way = cross(f.facet.normal, g.facet.normal)
     if (own === 'level' || others === 'level') {
@@ -201,7 +268,7 @@ function attempt(a: Solid, b: Solid, mode: Mode): Solid | null {
         f.cuts.push([from, to])
       })
     }
-    for (const loop of f.facet.loops) loop.forEach((from, i) => g.cuts.push([from, nth(loop, (i + 1) % loop.length)]))
+    for (const side of sidesNear(f, g)) g.cuts.push(side)
   }
 
   const [first, second] = pieces

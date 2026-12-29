@@ -69,6 +69,30 @@ describe('holes', () => {
   })
 })
 
+describe('plates with many holes', () => {
+  const points = Array.from({ length: 36 }, (_, i): [number, number] => [(i % 6) * 9 - 22.5, Math.floor(i / 6) * 9 - 22.5])
+  const plate = (count: number): Feature[] => [box(60, 60, 6), step({ do: 'hole', side: 'top', diameter: 5, points: points.slice(0, count) })]
+  it('get all their edges at once', () => {
+    const plain = built(...plate(36))
+    const slanted = built(...plate(36), step({ do: 'chamfer', edges: 'top', size: 0.5 }))
+    // Each hole loses a ring with a triangle as its section, the frame four prisms that meet at the corners.
+    const ring = PI * (0.5 * (2.5 ** 2 + 2.5 * 3 + 3 ** 2) / 3 - 0.5 * 2.5 ** 2)
+    const frame = 60 * 60 * 0.5 - (0.5 / 3) * (60 ** 2 + 60 * 59 + 59 ** 2)
+    expect(plain.volume - slanted.volume).toBeCloseTo(36 * ring + frame, 5)
+    expect(slanted.solids).toBe(1)
+  })
+  it('takes time for each hole, and not for each pair of them', () => {
+    const timed = (count: number): number => {
+      const start = performance.now()
+      built(...plate(count), step({ do: 'chamfer', edges: 'top', size: 0.5 }))
+      return performance.now() - start
+    }
+    timed(4)
+    // Four times the holes. Pairs would need sixteen times as long.
+    expect(timed(36)).toBeLessThan(timed(9) * 11 + 200)
+  }, 30_000)
+})
+
 describe('steps that were done before', () => {
   it('aren’t done again', () => {
     const many = Array.from({ length: 60 }, (_, i): [number, number] => [(i % 10) * 9 - 40.5, Math.floor(i / 10) * 9 - 22.5])
