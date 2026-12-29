@@ -36,7 +36,7 @@ JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic
 - **Browsers other than Chromium** for the web page
 - **Reminders, screen sharing and the system's credential store on Windows and macOS**
 - **3D models above about 500,000 triangles in the workspace.** They open, but the test computer couldn't draw them smoothly
-- **Payments.** There are none. This release is free
+- **Payments with real money, or with Stripe itself.** The whole way was tried with a stand-in: subscribing, renewing, changing, a failed payment, cancelling, forged messages. Every request JAY makes was also checked by Stripe's own test server against the rules of its interface
 
 ## Tried with the real thing
 

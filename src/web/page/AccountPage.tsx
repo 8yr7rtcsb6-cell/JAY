@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { WorkReply } from '@shared/engineering'
-import type { OnlineEvent } from '@shared/online'
+import { ODD_ANSWER, type OnlineEvent } from '@shared/online'
+import { accessFor } from '@shared/plans'
 import { PASSWORD, passwordProblem } from '@shared/security'
 import { Button } from '@/components/Button'
 import { Group } from '@/components/Group'
 import { Page } from '@/components/Page'
 import { Devices } from '@/features/account/Devices'
+import { Plans } from '@/features/account/Plans'
 import { OnlineEvents } from '@/features/account/OnlineEvents'
 import { OwnerForm } from '@/features/admin/OwnerSetup'
 import { Confirm } from '@/features/security/Confirm'
@@ -66,10 +68,19 @@ export function AccountPage({ me, onChange, onGone }: Props): React.JSX.Element 
   const [events, setEvents] = useState<OnlineEvent[] | null>(null)
   const [asking, setAsking] = useState<'code' | 'delete' | 'owner' | null>(null)
   const [code, setCode] = useState('')
+  const [leaving, setLeaving] = useState(false)
   useEffect(() => {
     void server.activity().then((reply) => setEvents(reply.ok ? reply.value : []))
   }, [])
   const role = me.standing?.role ?? null
+  const access = accessFor({ now: Date.now(), standing: me.standing, picked: me.picked ?? 'community' })
+  const leaveFor = async (page: Promise<WorkReply<string>>): Promise<void> => {
+    setLeaving(true)
+    const reply = await page
+    if (reply.ok && /^https:\/\/(checkout|billing)\.stripe\.com\//.test(reply.value)) return location.assign(reply.value)
+    setLeaving(false)
+    setSaid({ text: reply.ok ? ODD_ANSWER : reply.message, good: false })
+  }
   const mail = async (): Promise<void> => {
     const reply = await server.sendLink({ email: me.email, forgot: false, remember: true })
     setSaid(reply.ok ? { text: 'A link is on its way. Open it in this browser.', good: true } : { text: reply.message, good: false })
@@ -92,6 +103,9 @@ export function AccountPage({ me, onChange, onGone }: Props): React.JSX.Element 
           </div>
         )}
         <Saying said={said} />
+      </Group>
+      <Group title="Your plan" {...(access.mayPick ? { about: 'While plans are free, you pick one in JAY itself, under Settings, Online account and plans.' } : {})}>
+        <Plans access={access} current={access.plan} signedIn waits={leaving} onBuy={(plan, billing) => void leaveFor(server.buy({ plan, billing }))} onManage={() => void leaveFor(server.manage())} />
       </Group>
       <Group title="Where you’re signed in">
         <Devices load={server.sessions} end={server.endSession} />
@@ -135,7 +149,7 @@ export function AccountPage({ me, onChange, onGone }: Props): React.JSX.Element 
           {asking === 'owner' ? <OwnerForm onCancel={() => setAsking(null)} onDone={onChange} /> : <Button onClick={() => setAsking('owner')}>I run JAY’s Supabase project</Button>}
         </Group>
       )}
-      <Group title="Delete account" about="Deletes this online account and its cloud copy for good. Your work on your own computers stays there.">
+      <Group title="Delete account" about="Deletes this online account and its cloud copy for good. A plan you pay for ends at once, without money back for the rest of its period. Your work on your own computers stays there.">
         {role === 'owner' ? (
           <p>The owner’s account can’t be deleted here. Someone else has to become the owner first.</p>
         ) : asking === 'delete' ? (

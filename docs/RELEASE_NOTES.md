@@ -1,6 +1,6 @@
 # JAY Mark I — Version 0.4.0
 
-Public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
+Public beta, December 2026. There are four plans. Community is free. Maker and Professional are free too, until JAY's owner starts taking payments.
 
 > **This is a test version.** Nobody outside of the project has used it yet, and nobody has checked its security independently. Keep copies of work that matters. Don't rely on it for anything where a mistake could hurt someone.
 

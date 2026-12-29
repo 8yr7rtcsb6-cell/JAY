@@ -52,7 +52,7 @@ const EMAIL = 'someone@example.com'
 const PASSWORD = 'quiet marble lantern'
 const credentials = { email: EMAIL, password: PASSWORD, create: false }
 
-async function bench({ browser = async (back) => fetch(`${back}?code=good`), on = { google: true, apple: true }, charging = false }: { browser?: Browser; on?: object; charging?: boolean } = {}): Promise<Bench> {
+async function bench({ browser = async (back) => fetch(`${back}?code=good`), on = { google: true, apple: true } }: { browser?: Browser; on?: object } = {}): Promise<Bench> {
   const { project, paths, close } = await serveOnline(online, on)
   cleanUp.push(close)
   const folder = await mkdtemp(join(tmpdir(), 'jay-account-'))
@@ -64,7 +64,7 @@ async function bench({ browser = async (back) => fetch(`${back}?code=good`), on 
   const port = await freePort()
   const remote: Remote = { ...service, signOut: async () => { await service.signOut(); await choices.leave(2) } }
   const account = createAccount({
-    remote, choices, onSignIn, charging, now: () => 1, port,
+    remote, choices, onSignIn, now: () => 1, port,
     linked: { get: () => linked.is, set: async (is) => void (linked.is = is) },
     openBrowser: async (address) => {
       const url = new URL(address)
@@ -193,12 +193,6 @@ describe('picking a plan', () => {
     await expect(account.choose({ plan: 'professional', billing: 'monthly' })).rejects.toThrow('Sign in first')
     expect(await account.choose({ plan: 'community', billing: 'monthly' })).toMatchObject({ email: null, mustChoose: false, choice: { plan: 'community' } })
     expect(paths).toEqual([])
-  })
-
-  it('can’t open Professional with a click once it costs money', async () => {
-    const { account } = await bench({ charging: true })
-    await account.signIn({ ...credentials, create: true })
-    await expect(account.choose({ plan: 'professional', billing: 'monthly' })).rejects.toThrow('can’t be bought yet')
   })
 
   it('takes nonsense from nobody', async () => {

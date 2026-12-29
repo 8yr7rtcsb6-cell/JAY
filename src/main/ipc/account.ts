@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { LOGIN_IDS, type LoginId } from '@shared/account'
 import { IPC } from '@shared/ipc'
-import { readChoice, type PlanChoice } from '@shared/plans'
+import { isBilling, isSold, readChoice, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
 import type { Account } from '../account/account'
 import { isRecord } from '../services/guards'
 import { parseAccountId, parseNewPassword } from './auth'
@@ -19,6 +19,12 @@ export function parsePlanChoice(value: unknown): Pick<PlanChoice, 'plan' | 'bill
   const choice = readChoice(isRecord(value) ? { ...value, at: 0 } : null)
   if (!choice) throw new TypeError('Unknown plan')
   return choice
+}
+
+export function parseOrder(value: unknown): { plan: SoldPlan; billing: Billing } {
+  const { plan, billing } = isRecord(value) ? value : {}
+  if (!isSold(plan) || !isBilling(billing)) throw new TypeError('Nothing that is sold')
+  return { plan, billing }
 }
 
 export function registerAccount(handle: Handle, account: Account): void {
@@ -54,4 +60,12 @@ export function registerAccount(handle: Handle, account: Account): void {
   handle(IPC.accountCancel, () => account.cancel())
   handle(IPC.accountSignOut, () => reply(account.signOut))
   handle(IPC.accountChoose, (_, input) => reply(async () => account.choose(parsePlanChoice(input))))
+  handle(IPC.accountBuy, (window, input) =>
+    reply(async () => {
+      const isPaid = await account.buy(parseOrder(input))
+      if (isPaid && !window.isDestroyed()) window.focus()
+      return isPaid
+    })
+  )
+  handle(IPC.accountManage, () => reply(account.manage))
 }

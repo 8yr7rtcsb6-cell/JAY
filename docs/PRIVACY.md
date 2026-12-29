@@ -28,6 +28,7 @@ Dates, sizes and the number of saved things can be read without the password. Wh
 | Ollama, on this computer by default | Your messages | You chat. If you enter the address of another computer, they go there |
 | Claude, ChatGPT, Gemini, Grok, DeepSeek, Mistral, Groq, OpenRouter | The message, the chat so far, and pictures or documents you add for that model | You connected the service and picked or authorised one of its models |
 | JAY's server, at Supabase | Your email address, your password while it is checked, your plan, and the name of your system. The cloud copy | You have an account for all your computers. The copy goes only if you switch it on |
+| Stripe | Your email address, the plan you buy, and what you enter on its page, such as your card | You press Subscribe, or change or cancel a plan |
 | Cloudflare, or whoever hosts the web page | What you enter there, on its way to JAY's server | You use JAY's web page |
 | Google or Apple | That you sign in to JAY | You choose their button |
 | Hugging Face | Which speech files you want | You press Download |
@@ -61,7 +62,7 @@ JAY sees only the folders you allow under **Computer**, and starts only the appl
 
 They are optional. An account can also stay on one computer, and then nobody hears of it.
 
-JAY's server keeps your email address, a hash of your password made with Argon2id, a hash of your recovery code, your plan, and where you are signed in. For 180 days it also keeps when someone signed in or tried to, with the kind of device and the first half of the network address. JAY's administrators can see all of that except the hashes. It never gets your work, your API keys or what you say to JAY, unless you switch on the cloud copy, and API keys never even then.
+JAY's server keeps your email address, a hash of your password made with Argon2id, a hash of your recovery code, your plan, your customer number at Stripe if you ever subscribed, and where you are signed in. For 180 days it also keeps when someone signed in or tried to, with the kind of device and the first half of the network address. JAY's administrators can see all of that except the hashes. It never gets your work, your API keys or what you say to JAY, unless you switch on the cloud copy, and API keys never even then.
 
 The web page uses cookies only to keep you signed in and to finish a sign-in by email. **The cloud copy is not end-to-end encrypted:** other users can't read it, but whoever runs the project could. If that bothers you, don't use it, or use a project of your own.
 

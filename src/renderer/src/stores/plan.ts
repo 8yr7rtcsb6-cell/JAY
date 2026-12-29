@@ -8,7 +8,7 @@ interface PlanState {
 }
 
 export const usePlan = create<PlanState>()((set) => ({
-  access: accessFor(null, 0),
+  access: accessFor({ now: 0 }),
   load: async () => set({ access: await window.jay.plan.access() })
 }))
 

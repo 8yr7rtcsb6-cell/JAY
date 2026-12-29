@@ -33,7 +33,7 @@ For a newer version, choose **Create deployment** in the same project and drop t
 
 ## Administration
 
-You can be JAY's **owner**: the one administrator above all online accounts. That is separate from the administrator of a single computer, or everyone who installs JAY could give themselves Professional.
+You can be JAY's **owner**: the one administrator above all online accounts. That is separate from the administrator of a single computer, or everyone who installs JAY could give themselves every plan.
 
 **Set yourself up, once:**
 
@@ -43,8 +43,8 @@ You can be JAY's **owner**: the one administrator above all online accounts. Tha
 
 From then on, sign in on any computer. The web page opens the administration at once. In JAY, use the new icon at the top, or the button in Settings in the smallest window.
 
-- **Users:** find accounts, give someone Professional for free with or without an end, take it away, suspend an account, sign it out everywhere, delete it, make someone an administrator. Only the owner can do that last one, and only for a confirmed email
-- **Plans and settings:** whether anyone may pick Professional, what Community gets, which AI services and integrations JAY may use, and a message to everyone
+- **Users:** find accounts, give someone Maker, Professional or Enterprise for free, with or without an end, set someone to Community, suspend an account, sign it out everywhere, delete it, make someone an administrator. Only the owner can do that last one, and only for a confirmed email
+- **Plans and settings:** starting and stopping payments, whether plans may be picked for free until then, what Community gets, which AI services and integrations JAY may use, and a message to everyone
 - **Security:** who signed in, from which kind of device, and wrong passwords
 - **System status:** whether the server and its database answer, and how full it is
 - **Changes:** which administrator changed what, and what was refused
@@ -54,6 +54,26 @@ Every change asks for your password if you haven't entered it in the last five m
 **Forgot the password?** Use **Forgot password?** with your recovery code, or an email. **Lost the account, or someone else got in?** Sign in with any other account and repeat steps 2 and 3. The old owner and every administrator lose their rights at once. So whoever can open the Supabase dashboard controls JAY: switch on two-factor sign-in there.
 
 **What it can't do:** JAY is open source and runs on people's own computers. The server protects accounts, roles and the log, but someone who changes their copy of JAY can open features in it, and someone without an online account isn't reached by any of this.
+
+## Payments
+
+Until you start them, nobody is charged: people pick Community, Maker or Professional for free. JAY takes payments through [Stripe](https://stripe.com), which has no monthly fee and keeps a part of each payment. JAY never sees a card number.
+
+**First with made-up cards:**
+
+1. Create a Stripe account. Stay in its test mode, or in a sandbox
+2. In Stripe under **Developers → API keys**, create a **restricted key**. Give it **Write** for Products, Prices, Customers, Checkout Sessions, Customer portal, Subscriptions and Webhook Endpoints, and **None** for the rest. It starts with `rk_test_`
+3. In the Supabase dashboard, open **Edge Functions → Secrets** and add `STRIPE_SECRET_KEY` with that key. Never put it anywhere else, and never into a chat
+4. In JAY or on the web page, open **Administration → Plans and settings** as the owner and press **Try the payments out**. JAY sets up its prices, the page for changing and cancelling, and Stripe's messages by itself
+5. Subscribe with the card `4242 4242 4242 4242`, any later date and any code. Then cancel again. Only administrators see any of this. For everyone else plans stay free
+
+**Then for real:** let Stripe check your account, make a restricted key with the same rights in live mode, replace the secret, and press **Start selling**. From that moment Maker and Professional have to be bought. Old free picks end, and nobody is charged without subscribing. What you gave to people stays.
+
+**Stop taking payments** ends selling. Plans can be picked for free again. Subscriptions that already run go on and can still be cancelled: end them in Stripe if you want them to stop.
+
+**What stays your job:** being old enough for a contract with Stripe, or having someone who is, terms for buyers, refunds, and taxes. Prices are shown as including tax, but JAY neither works it out nor pays it. In many countries, selling something digital to a private person means VAT where they live. Ask someone who knows, before you go live.
+
+The prices are in `supabase/functions/jay/plans.ts`, for the server and for JAY. People who already pay keep the price they started with.
 
 ## Another Supabase project
 

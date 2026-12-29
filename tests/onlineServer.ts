@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Proof, Proofs } from '../supabase/functions/jay/proofs'
+import type { Seller } from '../supabase/functions/jay/seller'
 import { createService } from '../supabase/functions/jay/service'
 import { openDatabase } from './database'
 
@@ -35,7 +36,7 @@ export interface Online {
 }
 
 /** The real service on the real migrations. Only the emails and the web in between are made up. */
-export async function openOnline(gatewayKey: string | null = null): Promise<Online> {
+export async function openOnline(gatewayKey: string | null = null, seller: Seller | null = null): Promise<Online> {
   const db = await openDatabase()
   const proofs = new Map<string, Proof>()
   const mails: Online['mails'] = []
@@ -50,13 +51,14 @@ export async function openOnline(gatewayKey: string | null = null): Promise<Onli
       return proof
     }
   }
-  const handle = createService({ sql: { query: async <T>(text: string, values: readonly unknown[] = []) => (await db.query<T>(text, [...values])).rows }, proofs: sender, gatewayKey, later: (work) => void work })
+  const handle = createService({ sql: { query: async <T>(text: string, values: readonly unknown[] = []) => (await db.query<T>(text, [...values])).rows }, proofs: sender, gatewayKey, seller, home: 'https://server.example/jay', later: (work) => void work })
   const online: Online = {
     db, handle, proofs, mails,
     onMail: () => undefined,
     empty: async () => {
       mails.length = 0
       await db.exec(`truncate private.accounts, private.sessions, private.tries, private.events, private.admin_log, private.owner_code cascade;
+        update private.seller set state = null, config = '{}';
         update private.app set setup_at = null, settings = '{"openProfessional": true, "community": [], "blockedProviders": [], "blockedIntegrations": [], "notice": ""}'`)
     },
     post: async (route, input = {}, { token, ip = '203.0.113.7', device = 'JAY on Linux', headers = {} } = {}) => {

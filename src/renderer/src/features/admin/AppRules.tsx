@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { INTEGRATION_IDS, INTEGRATIONS, NOTICE_MAX, type AdminOverview, type AppSettings } from '@shared/admin'
-import { PREMIUM, PREMIUM_IDS, PRICES, priceText } from '@shared/plans'
+import { PREMIUM, PREMIUM_IDS } from '@shared/plans'
 import { CLOUD_PROVIDERS } from '@shared/providers'
 import { Button } from '@/components/Button'
 import { Switch } from '@/components/Switch'
@@ -12,7 +12,7 @@ const toggled = <T,>(list: readonly T[], item: T, isIn: boolean): T[] => (isIn ?
 /** The order in which things were switched says nothing. */
 const plain = (settings: AppSettings): string => JSON.stringify([settings.openProfessional, settings.community.toSorted(), settings.blockedProviders.toSorted(), settings.blockedIntegrations.toSorted(), settings.notice.trim()])
 
-export function AppRules({ saved, onChange }: { saved: AppSettings; onChange: (overview: AdminOverview) => void }): React.JSX.Element {
+export function AppRules({ saved, onChange, children }: { saved: AppSettings; children: React.ReactNode; onChange: (overview: AdminOverview) => void }): React.JSX.Element {
   const [draft, setDraft] = useState(saved)
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState(false)
@@ -23,9 +23,10 @@ export function AppRules({ saved, onChange }: { saved: AppSettings; onChange: (o
   const isChanged = plain(draft) !== plain(saved)
   return (
     <>
-      <p className="mb-6 text-mute">These hold for everyone who is signed in online. Their JAY asks once an hour and when it starts. People without an online account keep JAY as it comes.</p>
-      <Group title="Community and Professional" about={`Professional is meant to cost ${priceText(PRICES.monthly)} a month or ${priceText(PRICES.annual)} a year. Nobody is charged in this release, and prices are part of the program, not a setting.`}>
-        <Switch label="Anyone may pick Professional for free" hint="Switched off, only people you give it to have it." checked={draft.openProfessional} onChange={(openProfessional) => change({ openProfessional })} />
+      <p className="mb-6 text-mute">These hold for everyone who is signed in online. Their JAY asks once an hour and when it starts. People without an online account have Community.</p>
+      {children}
+      <Group title="What people get for free">
+        <Switch label="Anyone may pick Maker or Professional for free" hint="Only counts while payments are off. Switched off, only people you give a plan to have one." checked={draft.openProfessional} onChange={(openProfessional) => change({ openProfessional })} />
         <fieldset className="space-y-3">
           <legend className="mb-2 font-medium">Community also gets</legend>
           {PREMIUM_IDS.filter((id) => PREMIUM[id].ready).map((id) => (

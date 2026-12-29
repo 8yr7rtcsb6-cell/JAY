@@ -21,7 +21,7 @@ function settingsText(detail: string): string {
   const { openProfessional, community, blockedProviders, blockedIntegrations, notice } = readAppSettings(saved)
   const off = [...CLOUD_PROVIDERS.filter(({ id }) => blockedProviders.includes(id)).map(({ name }) => name), ...blockedIntegrations.map((id) => INTEGRATIONS[id].name)]
   return [
-    `Professional ${openProfessional ? 'free to pick' : 'only from an administrator'}`,
+    `Plans ${openProfessional ? 'free to pick' : 'only from an administrator'}`,
     community.length > 0 && `Community also has ${listFormat.format(community.map((id) => PREMIUM[id].name))}`,
     off.length > 0 && `Off: ${listFormat.format(off)}`,
     notice && `Message: ${notice}`

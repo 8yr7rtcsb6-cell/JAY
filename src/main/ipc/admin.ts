@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { NOTE_MAX, NOTICE_MAX, readAppSettings, USER_FILTERS, type AdminAction, type AppSettings, type UserFilter } from '@shared/admin'
+import { PLAN_IDS } from '@shared/plans'
 import { IPC } from '@shared/ipc'
 import { PASSWORD } from '@shared/security'
 import type { Admin } from '../account/admin'
@@ -31,12 +32,19 @@ function parseSettings(value: unknown): AppSettings {
 export function parseAdminAction(value: unknown): { action: AdminAction; password: string } {
   if (!isRecord(value) || !isRecord(value['action'])) throw new TypeError('Not an action')
   const password = text(value['password'], PASSWORD.max * 4)
-  const { type, id, note, until, role, settings } = value['action']
+  const { type, id, note, until, role, settings, plan, on } = value['action']
   if (type === 'settings') return { action: { type, settings: parseSettings(settings) }, password }
+  if (type === 'sell') {
+    if (typeof on !== 'boolean') throw new TypeError('Neither on nor off')
+    return { action: { type, on }, password }
+  }
   if (typeof id !== 'string' || !ID.test(id)) throw new TypeError('Not an account')
   switch (type) {
-    case 'grant':
-      return { action: { type, id, until: until === null ? null : whole(until), note: text(note, NOTE_MAX) }, password }
+    case 'grant': {
+      const given = PLAN_IDS.find((name) => name === plan)
+      if (!given || given === 'community') throw new TypeError('Unknown plan')
+      return { action: { type, id, plan: given, until: until === null ? null : whole(until), note: text(note, NOTE_MAX) }, password }
+    }
     case 'revoke':
       return { action: { type, id, note: text(note, NOTE_MAX) }, password }
     case 'reset':

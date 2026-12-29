@@ -347,7 +347,6 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       if (confirmed) await confirmEmail(email)
       await refreshStanding()
     },
-    charging: plan.access().charging,
     rules: plan.access,
     now: Date.now
   })

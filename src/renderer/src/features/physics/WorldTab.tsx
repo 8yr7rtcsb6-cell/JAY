@@ -71,7 +71,7 @@ export function WorldTab(): React.JSX.Element {
       </section>
       <section aria-label="Run" className="space-y-3 p-3 text-sm">
         <Slider label="Length of the run" min={PHYSICS_LIMITS.seconds.min} max={longest} step={1} value={Math.min(longest, settings.seconds)} show={(value) => `${value} s`} onChange={(seconds) => change({ seconds }, 'seconds')} />
-        <PlanNote feature="simulation">{settings.seconds > longest ? `This project is set to ${settings.seconds} s. Runs over ${longest} s belong to JAY Professional.` : `Runs over ${longest} s belong to JAY Professional.`}</PlanNote>
+        <PlanNote feature="simulation">{`${settings.seconds > longest ? `This project is set to ${settings.seconds} s. ` : ''}Runs over ${longest} s belong to a larger plan.`}</PlanNote>
         <Pick label="Accuracy" value={settings.detail} options={DETAIL_OPTIONS} onChange={(detail) => change({ detail })} />
         <p className="text-mute">{DETAILS[settings.detail].rate} steps a second. {DETAIL_HINTS[settings.detail]}</p>
       </section>

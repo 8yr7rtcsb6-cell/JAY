@@ -441,7 +441,7 @@ The first account is the **administrator**. The shield at the top opens **Securi
 
 Install JAY on the other computer and sign in with the same email address and password. Your plan and rights come along. **Your projects, files and API keys don't:** they stay on the computer you made them on. To have the library on both, switch on the [cloud copy](#keep-a-cloud-copy-optional) on each.
 
-**Settings → Online account and plans** shows where you are signed in, and signs out a computer you lost. If your account is only on this computer, create an online one there. Community works without one. Professional and the cloud copy need it.
+**Settings → Online account and plans** shows where you are signed in, and signs out a computer you lost. If your account is only on this computer, create an online one there. Community works without one. Giving you a plan, paying for one, and the cloud copy need it.
 
 - **A new password** counts everywhere. Your other computers are signed out, and each asks once for the old password to unlock its work
 - **You stay signed in online** for 30 days without use, or 7 or 1 if you choose so on the web page, and never longer than 180 days
@@ -453,16 +453,19 @@ Do you run JAY's Supabase project yourself? See [Running JAY for others](RUNNING
 
 ## What it costs
 
-**This release is free, Professional too.** You get the features of the plan you pick, and nobody is charged. Picking Professional isn't a subscription. Later, it is meant to cost money:
+There are four plans. Each has everything of the one before:
 
-| JAY Community, free | JAY Professional, £9.99 a month or £99.99 a year |
-|---|---|
-| Local AI and a council of three | All five specialists in the council |
-| Voice, camera vision and hand tracking | Drawings, overlap checks, STEP import and editing with Blender |
-| Basic 3D modelling and exact parts | Real machines and OrcaSlicer. Simulated machines are in Community |
-| Simulations of up to 10 seconds | Simulations of up to 60 seconds |
-| Your own API keys, project storage | Professional automation, which isn't built yet |
+| Plan | Price | What it adds |
+|---|---|---|
+| **Community** | Free | Local AI, a council of three, voice, camera vision, hand tracking, 3D modelling and exact parts, simulated machines, simulations of up to 10 seconds, your own API keys, projects and the cloud copy |
+| **Maker** | £4.99 a month or £49.99 a year | Drawings, overlap checks, STEP import and editing with Blender. Simulations of up to 30 seconds |
+| **Professional** | £9.99 a month or £99.99 a year | All five specialists in the council, real machines and OrcaSlicer, simulations of up to 60 seconds. Automation is planned, but not built yet |
+| **Enterprise** | By arrangement | Simulations of up to 3 minutes. JAY's administrator gives it to you. It can't be bought in JAY |
 
-A paid month or year would start the moment you subscribe. Whatever plan you have, you can open, export and delete your own work, and watch, pause and stop your machines.
+**Settings → Online account and plans** says whether plans cost money yet. Community needs no online account. The others belong to one, and creating it is free. Until JAY's owner starts taking payments, you can pick Maker and Professional for free, and nobody is charged. A free pick never turns into a subscription.
+
+**Subscribing:** press **Subscribe**, and pay on the page of Stripe that opens in your browser. JAY never sees your card. The plan opens by itself a few seconds later, on all your computers. It renews until you cancel. With **Manage or cancel** you can change the plan, the card, or cancel. A cancelled plan runs to the end of what you paid for. If a renewal fails, Stripe tries again for a while, and your plan stays open for a week.
+
+Whatever plan you have, you can open, export and delete your own work, and watch, pause and stop your machines.
 
 **Paid AI services are separate.** What they charge for your API key is between you and them. No plan includes it, and JAY adds nothing to it.

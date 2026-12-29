@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ADMIN_ROLES, NOTE_MAX, USER_FILTERS, USERS_PAGE, type AdminAction, type AdminOverview, type AdminRole, type AdminUser, type UserFilter, type UserPage } from '@shared/admin'
-import { PLAN_NAMES } from '@shared/plans'
+import { PLAN_IDS, PLAN_NAMES, PLAN_SHORT, priceText, PRICES, type PlanId } from '@shared/plans'
 import { Button } from '@/components/Button'
 import { adminApi } from '@/lib/adminApi'
 import { Confirm } from '../security/Confirm'
@@ -10,14 +10,17 @@ const SEARCH_WAIT_MS = 300
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
 const FILTERS = Object.entries(USER_FILTERS) as [UserFilter, string][]
 
+type Given = Exclude<PlanId, 'community'>
+const GIVEN = PLAN_IDS.filter((id): id is Given => id !== 'community')
+
 type Kind = 'grant' | 'revoke' | 'reset' | 'suspend' | 'restore' | 'admin' | 'user' | 'sign-out' | 'delete'
 const WORDS: Record<Kind, { button: string; title: (name: string) => string; detail: string; yes: string }> = {
-  grant: { button: 'Give Professional', title: (name) => `Give ${name} Professional for free?`, detail: 'They have every Professional feature without paying, also once JAY costs money.', yes: 'Give Professional' },
-  revoke: { button: 'Take Professional away', title: (name) => `Take Professional away from ${name}?`, detail: 'They have Community from now on and can’t pick Professional themselves. Their work stays, and they can still open, export and delete it.', yes: 'Take it away' },
+  grant: { button: 'Give a plan', title: (name) => `Give ${name} a plan for free?`, detail: 'They have it without paying, also while JAY costs money. It takes the place of an earlier gift.', yes: 'Give it' },
+  revoke: { button: 'Set to Community', title: (name) => `Set ${name} to Community?`, detail: 'They have Community from now on and can’t pick or buy another plan themselves. Their work stays, and they can still open, export and delete it.', yes: 'Set to Community' },
   reset: { button: 'Usual rules', title: (name) => `Let the usual rules decide for ${name}?`, detail: 'What you decided about their plan is gone. Their own choice counts again, as for everyone else.', yes: 'Use the usual rules' },
-  suspend: { button: 'Suspend', title: (name) => `Suspend ${name}?`, detail: 'They have Community and can’t add to their cloud copy. They can still read, export and delete what is theirs. You can end this at any time.', yes: 'Suspend' },
+  suspend: { button: 'Suspend', title: (name) => `Suspend ${name}?`, detail: 'They have Community and can’t add to their cloud copy. They can still read, export and delete what is theirs. If they pay for a plan, that goes on until you end it in Stripe. You can end this at any time.', yes: 'Suspend' },
   restore: { button: 'End suspension', title: (name) => `End the suspension of ${name}?`, detail: 'Everything works for them as it did before.', yes: 'End it' },
-  admin: { button: 'Make administrator', title: (name) => `Make ${name} an administrator?`, detail: 'They can see all accounts and this activity log, give and take away Professional, suspend accounts and change JAY’s settings. They can’t make others administrators or change you.', yes: 'Make administrator' },
+  admin: { button: 'Make administrator', title: (name) => `Make ${name} an administrator?`, detail: 'They can see all accounts and this activity log, give and take away plans, suspend accounts and change JAY’s settings. They can’t make others administrators or change you.', yes: 'Make administrator' },
   user: { button: 'Remove as administrator', title: (name) => `Take the administrator role away from ${name}?`, detail: 'They keep their account and lose this page at once.', yes: 'Take it away' },
   'sign-out': { button: 'Sign out everywhere', title: (name) => `Sign ${name} out on all devices?`, detail: 'They have to enter their password again. Good when a device was lost.', yes: 'Sign them out' },
   delete: { button: 'Delete account', title: (name) => `Delete the account of ${name} for good?`, detail: 'Their online account and everything in their cloud copy is gone, and nobody can bring it back. What is on their own computers stays there.', yes: 'Delete for good' }
@@ -27,26 +30,29 @@ const WORDS: Record<Kind, { button: string; title: (name: string) => string; det
 function choicesFor({ role, access, suspended, sessions }: AdminUser, myRole: AdminRole): Kind[] {
   if (role === 'owner' || (role && myRole !== 'owner')) return []
   const rights: Kind[] = myRole !== 'owner' ? [] : role ? ['user'] : suspended ? [] : ['admin']
-  return [...(access === 'granted' ? [] : ['grant' as const]), ...(access === 'revoked' ? [] : ['revoke' as const]), ...(access ? ['reset' as const] : []), ...(role ? [] : [suspended ? ('restore' as const) : ('suspend' as const)]), ...rights, ...(sessions > 0 ? ['sign-out' as const] : []), ...(role ? [] : ['delete' as const])]
+  return ['grant', ...(access === 'revoked' ? [] : ['revoke' as const]), ...(access ? ['reset' as const] : []), ...(role ? [] : [suspended ? ('restore' as const) : ('suspend' as const)]), ...rights, ...(sessions > 0 ? ['sign-out' as const] : []), ...(role ? [] : ['delete' as const])]
 }
 
-const planText = ({ role, access, until, picked, suspended }: AdminUser): string =>
+const paidText = ({ plan, billing, paidUntil, state }: NonNullable<AdminUser['paid']>): string =>
+  `Pays ${priceText(PRICES[plan][billing])} a ${billing === 'annual' ? 'year' : 'month'} for ${PLAN_SHORT[plan]}, ${{ active: 'next on', ending: 'cancelled, ends on', unpaid: 'payment failed, ends on' }[state]} ${day.format(paidUntil)}`
+
+const planText = ({ role, access, given, until, picked, suspended }: AdminUser): string =>
   suspended
     ? 'Suspended, has Community'
     : role === 'owner'
-      ? 'Professional, as the owner'
+      ? 'Everything, as the owner'
       : access === 'granted'
         ? until !== null && until <= Date.now()
-          ? `Professional ended ${day.format(until)}`
-          : `Professional for free, ${until === null ? 'no end' : `until ${day.format(until)}`}`
+          ? `${PLAN_SHORT[given ?? 'professional']} ended ${day.format(until)}`
+          : `${PLAN_SHORT[given ?? 'professional']} for free, ${until === null ? 'no end' : `until ${day.format(until)}`}`
         : access === 'revoked'
-          ? 'Professional taken away'
+          ? 'Set to Community'
           : picked
             ? `Picked ${PLAN_NAMES[picked]}`
             : 'No plan picked yet'
 
 function Row({ user, myRole, onPick }: { user: AdminUser; myRole: AdminRole; onPick: (kind: Kind) => void }): React.JSX.Element {
-  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended, plan, sessions } = user
+  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended, plan, sessions, paid } = user
   const name = email || 'Hidden email'
   return (
     <li className="py-3">
@@ -54,7 +60,7 @@ function Row({ user, myRole, onPick }: { user: AdminUser; myRole: AdminRole; onP
         {name} {role && <span className="text-cyan">{ADMIN_ROLES[role]}</span>} <span className="text-sm text-mute">{PLAN_NAMES[plan]}</span>
       </p>
       <p className={`text-sm ${suspended || access === 'revoked' ? 'text-amber' : 'text-mute'}`}>
-        {planText(user)}
+        {paid && !suspended && access !== 'granted' ? paidText(paid) : [planText(user), paid && paidText(paid)].filter((part) => part).join('. ')}
         {note && `. ${note}`}
       </p>
       <p className="text-sm text-mute">
@@ -85,6 +91,7 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
   const [page, setPage] = useState<UserPage | null>(null)
   const [notice, setNotice] = useState('')
   const [chosen, setChosen] = useState<{ user: AdminUser; kind: Kind } | null>(null)
+  const [given, setGiven] = useState<Given>('enterprise')
   const [until, setUntil] = useState('')
   const [note, setNote] = useState('')
   const asked = useRef(0)
@@ -103,7 +110,7 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
   }, [load])
 
   const actionFor = ({ user: { id }, kind }: { user: AdminUser; kind: Kind }): AdminAction =>
-    kind === 'grant' ? { type: 'grant', id, until: endOf(until), note } : kind === 'revoke' ? { type: 'revoke', id, note } : kind === 'admin' || kind === 'user' ? { type: 'role', id, role: kind } : { type: kind, id }
+    kind === 'grant' ? { type: 'grant', id, plan: given, until: endOf(until), note } : kind === 'revoke' ? { type: 'revoke', id, note } : kind === 'admin' || kind === 'user' ? { type: 'role', id, role: kind } : { type: kind, id }
   const words = chosen && WORDS[chosen.kind]
   const name = chosen?.user.email || 'this account'
 
@@ -123,6 +130,18 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
         >
           {(chosen.kind === 'grant' || chosen.kind === 'revoke') && (
             <div className="flex flex-wrap gap-3">
+              {chosen.kind === 'grant' && (
+                <label>
+                  Plan
+                  <select value={given} onChange={(event) => setGiven(GIVEN.find((id) => id === event.target.value) ?? 'enterprise')} className="field mt-1.5">
+                    {GIVEN.map((id) => (
+                      <option key={id} value={id}>
+                        {PLAN_NAMES[id]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {chosen.kind === 'grant' && (
                 <label>
                   Last day, empty for no end
@@ -163,6 +182,7 @@ export function Users({ myRole, onChange }: { myRole: AdminRole; onChange: (over
               user={user}
               myRole={myRole}
               onPick={(kind) => {
+                setGiven(user.given && user.given !== 'community' ? user.given : 'enterprise')
                 setUntil('')
                 setNote('')
                 setChosen({ user, kind })

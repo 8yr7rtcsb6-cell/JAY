@@ -73,7 +73,7 @@ async function computer(): Promise<Computer> {
       const home = folder ?? join(root, 'accounts', id, 'home')
       account = createAccount({
         remote: remoteOf(await createVault(createJsonFile(join(home, 'keys.json')), NO_STORE, seal)), choices: await createChoiceStore(createJsonFile(join(home, 'plan.json'))),
-        openBrowser: async () => undefined, onSignIn: async () => undefined, charging: false, now: Date.now, port,
+        openBrowser: async () => undefined, onSignIn: async () => undefined, now: Date.now, port,
         linked: { get: () => portal.isLinked(email), set: (linked) => portal.link(email, { linked }) }
       })
       return { close: async () => account?.leave().then(() => void (account = null)) }

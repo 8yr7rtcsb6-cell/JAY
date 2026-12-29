@@ -1,5 +1,5 @@
 import type { Standing } from '@shared/admin'
-import { CHARGING, LIMITS, accessFor, refusalFor, type Access, type PlanId, type PremiumId, type Subscription } from '@shared/plans'
+import { LIMITS, PLAN_IDS, accessFor, isSold, refusalFor, type Access, type PlanId, type PremiumId, type Subscription } from '@shared/plans'
 
 /** Something the user's plan doesn't include. The message is meant for them. */
 export class PlanError extends Error {}
@@ -13,21 +13,17 @@ export interface Plan {
 }
 
 export interface PlanOptions {
-  /**
-   * For previews. A real paid period comes with `standing`, from the server's own table, where payments
-   * plug in later and nowhere else. The last answer is kept, so JAY still works offline.
-   */
-  subscription: () => Subscription | null
+  /** For developers. A real paid period comes with `standing`, from the server's own table and from nowhere else. */
+  preview?: { subscription: Subscription | null } | null
   /** The plan the user picked. It only counts while nobody is charged. */
   picked?: () => PlanId | null
-  /** What the server last said about this account: given, taken away, suspended. */
+  /** What the server last said about this account: paid, given, taken away, suspended. It is kept, so JAY still works offline. */
   standing?: () => Standing | null
   now: () => number
-  charging?: boolean
 }
 
-export function createPlan({ subscription, now, picked = () => null, standing = () => null, charging = CHARGING }: PlanOptions): Plan {
-  const access = (): Access => accessFor(subscription() ?? standing()?.subscription ?? null, now(), charging, picked(), standing())
+export function createPlan({ preview = null, now, picked = () => null, standing = () => null }: PlanOptions): Plan {
+  const access = (): Access => accessFor({ now: now(), picked: picked(), standing: standing(), preview })
   const require = (feature: PremiumId): void => {
     if (!access().premium[feature]) throw new PlanError(refusalFor(feature))
   }
@@ -35,18 +31,14 @@ export function createPlan({ subscription, now, picked = () => null, standing = 
     access,
     require,
     requireSeats: (members) => {
-      if (members > LIMITS.community.councilSeats) require('council')
+      if (members > LIMITS.community.councilSeats && members > access().limits.councilSeats) require('council')
     }
   }
 }
 
-const PREVIEWS: Record<string, PlanId> = { community: 'community', professional: 'professional' }
-
-/** For developers: shows JAY as it will be once plans count, with `JAY_PREVIEW_PLAN`. */
-export function previewOf(wanted: string | undefined, now: number): Pick<PlanOptions, 'subscription' | 'charging'> {
-  const plan = PREVIEWS[wanted ?? '']
-  if (!plan) return { subscription: () => null }
-  const day = 86_400_000
-  const paid: Subscription = { billing: 'annual', startedAt: now, paidUntil: now + 365 * day }
-  return { charging: true, subscription: () => (plan === 'professional' ? paid : null) }
+/** For developers: shows JAY as it will be once plans cost money, with `JAY_PREVIEW_PLAN`. */
+export function previewOf(wanted: string | undefined, now: number): Pick<PlanOptions, 'preview'> {
+  const plan = PLAN_IDS.find((id) => id === wanted)
+  if (!plan || plan === 'enterprise') return {}
+  return { preview: { subscription: isSold(plan) ? { plan, billing: 'annual', startedAt: now, paidUntil: now + 365 * 86_400_000, state: 'active' } : null } }
 }

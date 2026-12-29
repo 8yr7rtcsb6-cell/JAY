@@ -85,7 +85,7 @@ export async function createAdmin({ remote, file, now }: Dependencies): Promise<
       await remote.prove(password)
       await remote.administer(type, 'settings' in input ? input.settings : input)
       // The settings hold here too.
-      if (type === 'settings') await refresh().catch(() => undefined)
+      if (type === 'settings' || type === 'sell') await refresh().catch(() => undefined)
       return overview()
     }
   }

@@ -143,7 +143,7 @@ export function AccountPanel(): React.JSX.Element | null {
     <div className="space-y-4">
       {state.email === null ? (
         <>
-          <p>An online account opens JAY on your other computers too, and is for JAY Professional and the cloud copy. Everything in Community works without one. Here it has a password of its own, separate from the one you open JAY with on this computer.</p>
+          <p>An online account opens JAY on your other computers too, and is for the larger plans and the cloud copy. Everything in Community works without one. Here it has a password of its own, separate from the one you open JAY with on this computer.</p>
           <SignIn />
         </>
       ) : (

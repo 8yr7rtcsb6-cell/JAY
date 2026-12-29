@@ -6,6 +6,7 @@ import { SubTabs } from '@/components/SubTabs'
 import { adminApi } from '@/lib/adminApi'
 import { AdminLog } from './AdminLog'
 import { AppRules } from './AppRules'
+import { Payments } from './Payments'
 import { ServerPage } from './ServerPage'
 import { SignIns } from './SignIns'
 import { Users } from './Users'
@@ -37,16 +38,20 @@ export function AdminView({ onChange }: { onChange?: () => void }): React.JSX.El
   }
 
   if (!overview) return <p role={notice ? 'alert' : undefined} className={`p-6 ${notice ? 'text-amber' : 'text-mute'}`}>{notice || 'Asking the server…'}</p>
-  const { role, users, activeWeek, newWeek, granted, revoked, suspended } = overview
+  const { role, users, activeWeek, newWeek, granted, revoked, suspended, paying } = overview
   return (
     <Page
       title="Administration"
-      description={`You are JAY’s ${ADMIN_ROLES[role].toLowerCase()}. ${users} ${users === 1 ? 'person has' : 'people have'} an online account: ${newWeek} new this week, ${activeWeek} signed in this week, ${granted} got Professional for free, ${revoked} had it taken away, ${suspended} suspended.`}
+      description={`You are JAY’s ${ADMIN_ROLES[role].toLowerCase()}. ${users} ${users === 1 ? 'person has' : 'people have'} an online account: ${newWeek} new this week, ${activeWeek} signed in this week, ${paying} ${paying === 1 ? 'pays' : 'pay'} for a plan, ${granted} got one for free, ${revoked} set to Community, ${suspended} suspended.`}
     >
       <SubTabs label="Administration" tabs={TABS} value={tab} onChange={setTab} />
       <div className="mt-6">
         {tab === 'users' && <Users myRole={role} onChange={changed} />}
-        {tab === 'rules' && <AppRules saved={overview.settings} onChange={changed} />}
+        {tab === 'rules' && (
+          <AppRules saved={overview.settings} onChange={changed}>
+            <Payments overview={overview} onChange={changed} />
+          </AppRules>
+        )}
         {tab === 'security' && <SignIns />}
         {tab === 'status' && <ServerPage />}
         {tab === 'log' && <AdminLog />}

@@ -387,24 +387,27 @@ For whoever runs JAY's Supabase project. Not the administrator of one computer (
 - **Setup and recovery** are the same: `private.new_owner_code()` in the dashboard's SQL editor makes a code for one use within an hour, and `private.claim` takes it with a fresh password. Only its hash is stored. A recovery takes every other role away. There is no other way to become the owner. Never add one, and never put a code, a password or a service key in the program.
 - **Every change** needs a password entered in the last five minutes, which the session remembers (`proved_at`, route `prove`). So the owner needs a password, not only Google or Apple. An administrator needs a confirmed email, because anyone can type someone else's.
 - `main/account/admin.ts` keeps the last answer in `standing.json`. It is asked at the start, every hour, after signing in and when someone opens their plan, never in local-only mode. A forged file opens features on that computer and nothing on the server.
-- `accessFor` puts the decision before everything else: suspended or taken away means Community, a grant means Professional, also once `CHARGING` is true. A grant counts for 30 days without hearing from the server. What is switched off is checked in `cloud.ts`, `npm.ts`, `cloudCopy.ts` and `requireMachines`, never for watching or stopping a machine, or for deleting.
+- `accessFor` puts the decision before everything else: suspended or taken away means Community, a grant means the plan that was given. A grant counts for 30 days without hearing from the server. What is switched off is checked in `cloud.ts`, `npm.ts`, `cloudCopy.ts` and `requireMachines`, never for watching or stopping a machine, or for deleting.
 - Administrators see email, plan, dates, devices, sign-ins with the first half of the network address, and their own notes. Never add anything about people's work.
 
 Tests: `administration.test.ts`, on the same server as `online.test.ts`.
 
 ### Plans
 
-JAY is meant to become freemium: Community (free) and Professional (£9.99 a month or £99.99 a year). **This release is free, Professional too.** The user picks a plan and gets its features, and nobody is charged. There is no payment code, on purpose.
+JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), Professional (£9.99 or £99.99) and Enterprise, which JAY's administrator gives and nobody can buy. **The server decides whether they cost money** (`selling` in `standing`): `null` means a pick is enough, `test` shows payments to administrators only, `live` means bought or given. Someone without an online account has Community, or signing out would be the way to get everything for nothing.
 
-- `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence, limits and `CHARGING`, the one switch. `accessFor` works out what someone can use.
-- `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's settings. Users can write both themselves, so a pick is only a wish: it counts while `CHARGING` is false and never afterwards. Never turn an old pick into a subscription.
-- Professional for nothing comes from the administration (`standing`), never from a file or a pick.
-- Payments later write to `private.subscriptions`, from a function of their own that checks the seller's signature. JAY gets it with `standing`. Never take it from a file or the window. Then set `CHARGING` to true and add a subscribe button to `PlanCards`.
-- A paid period starts the moment the user confirms. Count every renewal from that first moment with `periodEnd(startedAt, billing, n)`, never from the previous end.
+- `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence and limits. `accessFor` works out what someone can use: the largest of what was given, what is paid, and, while nothing is sold, what they picked. The prices themselves are in `functions/jay/plans.ts`, which the server and JAY share, because the server can't import from `src`.
+- `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's settings. Users can write both themselves, so a pick is only a wish. Never turn an old pick into a subscription.
+- **Stripe** (`functions/jay/seller.ts`) is spoken to with `fetch`, only by the server. The owner's button makes the products, prices, portal and webhook, so nobody sets them up by hand. The key is the secret `STRIPE_SECRET_KEY`. Never store, log or return it.
+- **A message from Stripe is only a hint.** `hear` checks its signature and age, then asks Stripe for the customer's subscriptions and stores the answer (`private.record_payment`). So a repeated, late or invented message changes nothing. `buy/check` and an overdue renewal ask the same way, in case a message was lost. Nothing else writes `private.subscriptions`.
+- JAY opens only `checkout.stripe.com` and `billing.stripe.com`. Deleting an account ends its subscriptions at Stripe first, and stops if that fails.
+- Prices change by adding: a new amount becomes a new price with its own lookup key, and people who already pay keep theirs.
+- After changing a request to Stripe, run it against `stripe-mock` with the version in `API_VERSION`. It refuses unknown fields. `tests/stripe.ts` doesn't.
+- JAY 0.4 and older only know Community and Professional. `standing_of` still answers in their words (`access`, `openProfessional`, `subscription`) beside the new ones.
 - Never put behind a plan: watching, pausing, going on with or stopping a machine, approvals and other safety; opening, exporting or deleting the user's own work; privacy controls; personal API keys. Settings promises this to users.
 - What AI services charge is always the user's own cost. JAY never resells, marks up or bundles it.
 - Simulation length is limited in the renderer, because that is where it runs. The saved length stays as it is.
-- See JAY as it will be: `JAY_PREVIEW_PLAN=community npm run dev` (or `professional`). It does nothing in a packaged app.
+- See JAY as it will be: `JAY_PREVIEW_PLAN=community npm run dev` (or `maker`, `professional`). It does nothing in a packaged app.
 - This is a fence, not a safe: the source is open and runs on the user's computer, so anyone can take the check out. Don't add obfuscation.
 
 ### Releases

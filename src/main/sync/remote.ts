@@ -2,7 +2,7 @@ import { LOGIN_IDS, type LoginId } from '@shared/account'
 import type { Credentials } from '@shared/cloudCopy'
 import { LOCAL_ONLY } from '@shared/endpoint'
 import { NO_ANSWER, ODD_ANSWER, readAnswer, readSessions, type OnlineSession } from '@shared/online'
-import { readChoice, type PlanChoice } from '@shared/plans'
+import { readChoice, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
 import type { Vault } from '../cloud/vault'
 import { isRecord } from '../services/guards'
 
@@ -72,6 +72,12 @@ export interface Remote {
   logins: () => Promise<LoginId[]>
   loginAddress: (login: LoginId, back: string, challenge: string) => string
   saveChoice: (choice: Known) => Promise<void>
+  /** The address of the page where they pay. */
+  buy: (order: { plan: SoldPlan; billing: Billing }) => Promise<string>
+  /** The address of the page where they change or cancel it. */
+  manage: () => Promise<string>
+  /** Makes the server ask whether the payment arrived. */
+  hasPaid: () => Promise<boolean>
   /** Asks for the email with the link that signs in without the password. */
   sendLink: (email: string, back: string, challenge: string) => Promise<void>
   /** Without the old one only right after a link in an email. */
@@ -163,6 +169,10 @@ export function createRemote({ project, vault, mayConnect }: Options): Remote {
     // Users write this part of their account themselves, so it only ever holds wishes.
     return { known: readChoice(answer['choice']), recovery: typeof answer['recovery'] === 'string' ? answer['recovery'] : null }
   }
+  const addressIn = (answer: unknown): string => {
+    if (!isRecord(answer) || typeof answer['url'] !== 'string') throw new CloudCopyError(ODD_ANSWER)
+    return answer['url']
+  }
   const listOf = (answer: unknown): Record<string, unknown>[] => {
     if (!Array.isArray(answer) || !answer.every(isRecord)) throw new CloudCopyError(ODD_ANSWER)
     return answer
@@ -194,6 +204,12 @@ export function createRemote({ project, vault, mayConnect }: Options): Remote {
     loginAddress: (login, back, challenge) =>
       `${project.url}/auth/v1/authorize?${new URLSearchParams({ provider: login, redirect_to: back, code_challenge: challenge, code_challenge_method: 's256' })}`,
 
+    buy: async (order) => addressIn(await own('buy', order)),
+    manage: async () => addressIn(await own('manage')),
+    async hasPaid() {
+      const answer = await own('buy/check')
+      return isRecord(answer) && answer['paying'] === true
+    },
     saveChoice: async (choice) => void (await own('choice', choice)),
     sendLink: async (email, back, challenge) => void (await call('email/start', { email, back, challenge })),
     setPassword: async (change) => void (await own('password', change)),

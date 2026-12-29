@@ -12,8 +12,13 @@ export function PlanSettings(): React.JSX.Element {
   const isIn = useAccount((state) => state.state?.email != null)
   const mustChoose = useAccount((state) => state.state?.mustChoose ?? false)
   // Something can have changed since JAY last asked.
-  useEffect(() => void useAdmin.getState().refresh(), [])
-  const { subscription } = access
+  useEffect(() => {
+    const refresh = (): void => void useAdmin.getState().refresh()
+    refresh()
+    // They may come back from Stripe's page, where they changed something.
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
 
   return (
     <>
@@ -21,13 +26,12 @@ export function PlanSettings(): React.JSX.Element {
         <AccountPanel />
       </Group>
       <Group title="Plans" {...(mustChoose && access.mayPick ? { about: 'Pick the one you want. You can change it here at any time.' } : {})}>
-        {subscription && <p>Paid until {new Date(subscription.paidUntil).toLocaleDateString('en-GB', { dateStyle: 'long' })}.</p>}
         <PlanCards />
       </Group>
       <Group title="What a plan never changes">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>What Claude, ChatGPT or another service charges for your API key is between you and that service. No plan includes it, and JAY adds nothing to it.</li>
-          <li>Your work stays yours. Without Professional you can still open, export and delete everything you made.</li>
+          <li>Your work stays yours. Whatever your plan, you can always open, export and delete everything you made.</li>
           <li>You can always watch, pause and stop a machine.</li>
         </ul>
       </Group>

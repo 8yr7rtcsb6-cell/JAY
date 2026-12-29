@@ -23,7 +23,17 @@ const REASONS: Record<string, string> = {
   'owner-only': 'Only the owner can do this.',
   self: 'Another administrator has to do this for your account.',
   admin: 'Take away their administrator role first.',
-  past: 'That day is already over.'
+  past: 'That day is already over.',
+  'has-plan': 'You already pay for a plan. Choose “Manage or cancel” to change it.',
+  'not-selling': 'Plans can’t be bought at the moment. Nothing was charged.',
+  'no-buying': 'JAY’s administrator closed this for your account, so you can’t buy a plan. Nothing was charged.',
+  'no-payments': 'There is no payment for this account to manage.',
+  paying: 'They pay for a plan. End that in Stripe first, or they would go on paying.',
+  seller: 'Stripe, which takes the payments, didn’t answer as expected. Nothing was changed here. Try again in a moment.',
+  'no-seller': 'The server has no Stripe key yet. Save it in Supabase under Edge Functions, Secrets, as STRIPE_SECRET_KEY.',
+  'seller-key': 'Stripe doesn’t accept the server’s key. Check STRIPE_SECRET_KEY in Supabase.',
+  'seller-rights': 'The server’s Stripe key may not do all that JAY needs. The documentation lists the rights.',
+  'seller-closed': 'Stripe doesn’t let your account take payments yet. Finish what its dashboard asks for, then try again.'
 }
 const waitText = (seconds: number): string => (seconds > 90 ? `${Math.ceil(seconds / 60)} minutes` : `${Math.ceil(seconds)} seconds`)
 
@@ -76,10 +86,15 @@ export const ONLINE_EVENTS: Record<string, string> = {
   confirmed: 'Email confirmed',
   'mail-asked': 'Link by email asked for',
   'mail-failed': 'The email couldn’t be sent',
-  deleted: 'Account deleted'
+  deleted: 'Account deleted',
+  subscribed: 'Plan bought',
+  'subscription-changed': 'Paid plan changed',
+  'subscription-cancelled': 'Paid plan cancelled, runs until the end of its period',
+  'payment-failed': 'Payment failed',
+  'subscription-ended': 'Paid plan ended'
 }
 /** Worth a second look. */
-export const ONLINE_ALERTS = ['sign-in-failed', 'recovery-failed', 'recovered', 'mail-failed']
+export const ONLINE_ALERTS = ['sign-in-failed', 'recovery-failed', 'recovered', 'mail-failed', 'payment-failed']
 
 export interface OnlineEvent {
   id: number

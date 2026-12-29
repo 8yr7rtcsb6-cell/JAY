@@ -1,5 +1,5 @@
 import { isRecord } from './fields'
-import { PREMIUM_IDS, type PlanId, type PremiumId, type Subscription } from './plans'
+import { isBilling, isSold, PLAN_IDS, PREMIUM_IDS, type PlanId, type PremiumId, type Subscription } from './plans'
 import { CLOUD_PROVIDERS, type CloudProviderId } from './providers'
 
 /**
@@ -19,7 +19,7 @@ export const INTEGRATION_IDS = Object.keys(INTEGRATIONS) as IntegrationId[]
 
 /** What holds for everyone with an online account. */
 export interface AppSettings {
-  /** While nobody is charged, anyone may pick Professional. */
+  /** While nobody is charged, anyone may pick Maker or Professional. */
   openProfessional: boolean
   /** Professional features that Community has too. */
   community: PremiumId[]
@@ -36,12 +36,16 @@ export const DEFAULT_APP: AppSettings = { openProfessional: true, community: [],
 export interface Standing {
   role: AdminRole | null
   access: 'granted' | 'revoked' | null
+  /** The plan they were given. */
+  given: PlanId | null
   /** When a grant ends. Null for never. */
   until: number | null
   suspended: boolean
   settings: AppSettings
-  /** A paid period the server vouches for. Nothing creates one yet. */
+  /** A paid period the server vouches for. */
   subscription: Subscription | null
+  /** Whether plans cost money, for this person. */
+  selling: 'test' | 'live' | null
   /** When it said so. */
   at: number
 }
@@ -66,11 +70,17 @@ const roleOf = (value: unknown): AdminRole | null => (value === 'owner' || value
 const accessOf = (value: unknown): Standing['access'] => (value === 'granted' || value === 'revoked' ? value : null)
 const subscriptionOf = (value: unknown): Subscription | null => {
   if (!isRecord(value)) return null
-  const { billing, startedAt, paidUntil } = value
-  return (billing === 'monthly' || billing === 'annual') && typeof startedAt === 'number' && typeof paidUntil === 'number' ? { billing, startedAt, paidUntil } : null
+  const { plan, billing, startedAt, paidUntil, state } = value
+  return isSold(plan) && isBilling(billing) && typeof startedAt === 'number' && typeof paidUntil === 'number'
+    ? { plan, billing, startedAt, paidUntil, state: state === 'ending' || state === 'unpaid' ? state : 'active' }
+    : null
 }
+const planOf = (value: unknown): PlanId | null => PLAN_IDS.find((id) => id === value) ?? null
+/** A server from before there were four plans only says that something was given. */
+const givenOf = ({ given, access }: Record<string, unknown>): PlanId | null => planOf(given) ?? (access === 'granted' ? 'professional' : null)
+const sellingOf = (value: unknown): Standing['selling'] => (value === 'test' || value === 'live' ? value : null)
 export const readStanding = (value: unknown, at: number): Standing | null =>
-  isRecord(value) ? { role: roleOf(value['role']), access: accessOf(value['access']), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['subscription']), at } : null
+  isRecord(value) ? { role: roleOf(value['role']), access: givenOf(value) ? 'granted' : accessOf(value['access']), given: givenOf(value), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['paid']), selling: sellingOf(value['selling']), at } : null
 
 export interface AdminOverview {
   role: AdminRole
@@ -83,12 +93,16 @@ export interface AdminOverview {
   granted: number
   revoked: number
   suspended: number
+  paying: number
+  /** Whether JAY takes money, and with what kind of key the server could. */
+  selling: 'test' | 'live' | null
+  sellerKey: 'test' | 'live' | null
 }
 export const readOverview = (value: unknown): AdminOverview | null => {
   const role = isRecord(value) ? roleOf(value['role']) : null
   if (!isRecord(value) || !role) return null
   const count = (name: string): number => numberOr(value[name]) ?? 0
-  return { role, setupAt: numberOr(value['setupAt']), settings: readAppSettings(value['settings']), users: count('users'), activeWeek: count('activeWeek'), newWeek: count('newWeek'), granted: count('granted'), revoked: count('revoked'), suspended: count('suspended') }
+  return { role, setupAt: numberOr(value['setupAt']), settings: readAppSettings(value['settings']), users: count('users'), activeWeek: count('activeWeek'), newWeek: count('newWeek'), granted: count('granted'), revoked: count('revoked'), suspended: count('suspended'), paying: count('paying'), selling: sellingOf(value['selling']), sellerKey: sellingOf(value['sellerKey']) }
 }
 
 export interface AdminUser {
@@ -102,6 +116,9 @@ export interface AdminUser {
   picked: PlanId | null
   role: AdminRole | null
   access: Standing['access']
+  given: PlanId | null
+  /** What they pay for. */
+  paid: Subscription | null
   until: number | null
   note: string
   suspended: boolean
@@ -110,7 +127,7 @@ export interface AdminUser {
   /** On how many devices they are signed in. */
   sessions: number
 }
-export const USER_FILTERS = { all: 'Everyone', granted: 'Professional given', revoked: 'Professional taken away', suspended: 'Suspended', admins: 'Administrators' } as const
+export const USER_FILTERS = { all: 'Everyone', granted: 'Given a plan', paying: 'Paying', revoked: 'Set to Community', suspended: 'Suspended', admins: 'Administrators' } as const
 export type UserFilter = keyof typeof USER_FILTERS
 export const USERS_PAGE = 50
 export interface UserPage {
@@ -123,9 +140,9 @@ export function readUsers(value: unknown): UserPage {
     total: isRecord(value) ? (numberOr(value['total']) ?? 0) : 0,
     users: users.map((user) => ({
       id: textOf(user['id']), email: textOf(user['email']), createdAt: numberOr(user['createdAt']) ?? 0, lastSignIn: numberOr(user['lastSignIn']), confirmed: user['confirmed'] === true,
-      picked: user['picked'] === 'community' || user['picked'] === 'professional' ? user['picked'] : null,
-      role: roleOf(user['role']), access: accessOf(user['access']), until: numberOr(user['until']), note: textOf(user['note']), suspended: user['suspended'] === true,
-      plan: user['plan'] === 'PROFESSIONAL' ? 'professional' : 'community', sessions: numberOr(user['sessions']) ?? 0
+      picked: planOf(user['wish'] ?? user['picked']), given: givenOf(user), paid: subscriptionOf(user['paid']),
+      role: roleOf(user['role']), access: givenOf(user) ? 'granted' : accessOf(user['access']), until: numberOr(user['until']), note: textOf(user['note']), suspended: user['suspended'] === true,
+      plan: planOf(user['level']) ?? (user['plan'] === 'PROFESSIONAL' ? 'professional' : 'community'), sessions: numberOr(user['sessions']) ?? 0
     }))
   }
 }
@@ -136,8 +153,8 @@ export const ADMIN_EVENTS: Record<string, string> = {
   'owner-recovered': 'Ownership moved with a new code',
   'claim-refused': 'Wrong owner code',
   refused: 'Administrator’s action refused',
-  granted: 'Professional given',
-  revoked: 'Professional taken away',
+  granted: 'Plan given',
+  revoked: 'Set to Community',
   reset: 'Plan back to the usual rules',
   suspended: 'Account suspended',
   restored: 'Account no longer suspended',
@@ -145,10 +162,12 @@ export const ADMIN_EVENTS: Record<string, string> = {
   'made-user': 'No longer an administrator',
   'signed-out': 'Signed out on all devices',
   deleted: 'Account deleted',
-  settings: 'JAY’s settings changed'
+  settings: 'JAY’s settings changed',
+  'selling-started': 'Payments started',
+  'selling-stopped': 'Payments stopped'
 }
 /** Worth a second look. */
-export const ADMIN_ALERTS = ['owner-recovered', 'claim-refused', 'refused']
+export const ADMIN_ALERTS = ['selling-started', 'selling-stopped', 'owner-recovered', 'claim-refused', 'refused']
 export interface AdminEvent {
   id: number
   at: number
@@ -169,11 +188,13 @@ export const readAdminLog = (value: unknown): AdminEvent[] =>
 
 /** Everything an administrator can change. The password goes along each time. */
 export type AdminAction =
-  | { type: 'grant'; id: string; until: number | null; note: string }
+  | { type: 'grant'; id: string; plan: Exclude<PlanId, 'community'>; until: number | null; note: string }
   | { type: 'revoke'; id: string; note: string }
   | { type: 'reset' | 'restore' | 'suspend' | 'sign-out' | 'delete'; id: string }
   | { type: 'role'; id: string; role: 'admin' | 'user' }
   | { type: 'settings'; settings: AppSettings }
+  /** Starts or stops taking money for the plans. Only the owner may. */
+  | { type: 'sell'; on: boolean }
 
 /** For the owner, in the SQL editor of the Supabase dashboard. */
 export const OWNER_CODE_SQL = 'select * from private.new_owner_code();'

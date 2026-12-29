@@ -121,7 +121,7 @@ export const GRAVITIES = [
 
 export const PHYSICS_LIMITS = {
   gravity: 50,
-  seconds: { min: 1, max: 60 },
+  seconds: { min: 1, max: 180 },
   bodies: 200,
   links: 200,
   events: 200,

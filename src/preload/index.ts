@@ -201,7 +201,9 @@ const api: JayApi = {
     signOutEverywhere: () => ipcRenderer.invoke(IPC.accountSignOutAll),
     cancel: () => ipcRenderer.invoke(IPC.accountCancel),
     signOut: () => ipcRenderer.invoke(IPC.accountSignOut),
-    choose: (choice) => ipcRenderer.invoke(IPC.accountChoose, choice)
+    choose: (choice) => ipcRenderer.invoke(IPC.accountChoose, choice),
+    buy: (order) => ipcRenderer.invoke(IPC.accountBuy, order),
+    manage: () => ipcRenderer.invoke(IPC.accountManage)
   },
   auth: {
     state: () => ipcRenderer.invoke(IPC.authState),

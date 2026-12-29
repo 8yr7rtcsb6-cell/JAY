@@ -1,7 +1,7 @@
 import type { AccountState, LoginId } from '@shared/account'
 import type { Credentials } from '@shared/cloudCopy'
 import type { OnlineSession } from '@shared/online'
-import type { Access, PlanChoice } from '@shared/plans'
+import { PLAN_SHORT, type Access, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
 import type { ChoiceStore } from '../plan/choice'
 import { CloudCopyError, type Arrival, type Remote } from '../sync/remote'
 import { signInWithBrowser, signInWithMail, type BrowserLogin } from './browser'
@@ -33,6 +33,10 @@ export interface Account {
   /** Which of these are switched on. */
   logins: () => Promise<LoginId[]>
   choose: (choice: Pick<PlanChoice, 'plan' | 'billing'>) => Promise<AccountState>
+  /** Opens Stripe's page and waits until the server heard of the payment. False when they gave up. */
+  buy: (order: { plan: SoldPlan; billing: Billing }) => Promise<boolean>
+  /** Opens Stripe's page for changing, cancelling and invoices. */
+  manage: () => Promise<void>
 }
 
 interface Dependencies {
@@ -43,14 +47,24 @@ interface Dependencies {
   onSignIn: (account: { email: string; confirmed: boolean; /** Not just the same sign-in renewed. */ isNew: boolean }) => Promise<unknown>
   /** Whether one password opens both this account here and the one online. */
   linked?: { get: () => boolean; set: (is: boolean) => Promise<void> }
-  charging: boolean
   /** What JAY's administrator decided about this account. */
-  rules?: () => Pick<Access, 'decided' | 'mayPick'>
+  rules?: () => Pick<Access, 'decided' | 'mayPick' | 'subscription' | 'selling'>
+  /** How long to wait between two questions whether the payment arrived. */
+  every?: number
   now: () => number
   port?: number
 }
 
-export function createAccount({ remote, choices, openBrowser, onSignIn, charging, rules = () => ({ decided: null, mayPick: true }), linked = { get: () => false, set: async () => undefined }, now, port }: Dependencies): Account {
+/** Stripe's page stays open for a day, but JAY doesn't ask for that long. What comes later arrives with the hourly question. */
+const PAYING_MS = 30 * 60_000
+/** Only Stripe's own pages are opened, whatever the server says. */
+function payPage(address: string): string {
+  const url = URL.canParse(address) ? new URL(address) : null
+  if (url?.protocol !== 'https:' || !['checkout.stripe.com', 'billing.stripe.com'].includes(url.hostname)) throw new CloudCopyError('The server named a page that isn’t Stripe’s, so JAY didn’t open it.')
+  return url.href
+}
+
+export function createAccount({ remote, choices, openBrowser, onSignIn, rules = () => ({ decided: null, mayPick: true, subscription: null, selling: null }), every = 4000, linked = { get: () => false, set: async () => undefined }, now, port }: Dependencies): Account {
   let waiting: AbortController | null = null
   let mustSetPassword = false
 
@@ -58,7 +72,7 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, charging
     const account = await remote.account()
     const choice = choices.get()
     // There is nothing to choose for someone whose plan was decided.
-    const mustChoose = account !== null && choice?.account !== account.id && rules().decided === null
+    const mustChoose = account !== null && choice?.account !== account.id && rules().decided === null && rules().subscription === null
     return { email: account?.email ?? null, choice, mustChoose, mustSetPassword, confirmed: account?.confirmed ?? false, linked: account !== null && linked.get(), recovery: null }
   }
 
@@ -150,16 +164,38 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, charging
     logins: () => remote.logins(),
     async choose({ plan, billing }) {
       const account = await remote.account()
-      if (plan === 'professional') {
-        if (!account) throw new CloudCopyError('Sign in first. JAY Professional belongs to an account.')
-        // Once plans cost money, only a payment opens Professional. A click never does.
-        if (charging) throw new CloudCopyError('JAY Professional can’t be bought yet.')
-        if (!rules().mayPick) throw new CloudCopyError('JAY’s administrator decides who has Professional, so you can’t pick it yourself.')
+      if (plan !== 'community') {
+        if (!account) throw new CloudCopyError(`Sign in first. JAY ${PLAN_SHORT[plan]} belongs to an account.`)
+        // Once plans cost money, only a payment opens them. A click never does.
+        if (!rules().mayPick) throw new CloudCopyError(rules().selling === 'live' ? `JAY ${PLAN_SHORT[plan]} has to be bought.` : 'JAY’s administrator decides who has which plan, so you can’t pick it yourself.')
       }
       const choice = { plan, billing, at: now() }
       if (account) await remote.saveChoice(choice)
       await choices.set({ ...choice, account: account?.id ?? null })
       return state()
+    },
+    buy: (order) =>
+      alone(async (signal) => {
+        await openBrowser(payPage(await remote.buy(order)))
+        const until = now() + PAYING_MS
+        while (now() < until) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(done, every)
+            function done(): void {
+              clearTimeout(timer)
+              signal.removeEventListener('abort', done)
+              resolve()
+            }
+            signal.addEventListener('abort', done)
+          })
+          if (signal.aborted) return false
+          // A moment without internet is no reason to stop waiting.
+          if (await remote.hasPaid().catch(() => false)) return true
+        }
+        return false
+      }),
+    async manage() {
+      await openBrowser(payPage(await remote.manage()))
     }
   }
 }

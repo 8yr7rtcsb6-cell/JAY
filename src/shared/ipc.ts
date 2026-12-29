@@ -30,7 +30,7 @@ import type { CadBody, CadDesign, Clash, Cut, DrawnView, Measurement, Shifts, St
 import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } from './council'
 import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
-import type { Access, PlanChoice } from './plans'
+import type { Access, Billing, PlanChoice, SoldPlan } from './plans'
 import type { OnlineEvent, OnlineSession, ServerStatus } from './online'
 import type { AdminAction, AdminEvent, AdminOverview, Standing, UserFilter, UserPage } from './admin'
 import type { CloudProviderId } from './providers'
@@ -234,6 +234,8 @@ export const IPC = {
   securitySee: 'security:see',
   accountSignOut: 'account:sign-out',
   accountChoose: 'account:choose',
+  accountBuy: 'account:buy',
+  accountManage: 'account:manage',
   copySignOut: 'copy:sign-out',
   copySync: 'copy:sync',
   copyErase: 'copy:erase',
@@ -540,6 +542,10 @@ export interface JayApi {
     signOut(): Promise<WorkReply<AccountState>>
     /** Picks a plan. Nothing is ever charged for it. */
     choose(choice: Pick<PlanChoice, 'plan' | 'billing'>): Promise<WorkReply<AccountState>>
+    /** Opens Stripe's page in the browser and waits for the payment. False when it didn't come. */
+    buy(order: { plan: SoldPlan; billing: Billing }): Promise<WorkReply<boolean>>
+    /** Opens Stripe's page for changing and cancelling. */
+    manage(): Promise<WorkReply<void>>
   }
   /** JAY's own administration, for online accounts. The database refuses whoever isn't an administrator. */
   admin: {

@@ -2,6 +2,7 @@ import type { AdminApi } from '@/lib/adminApi'
 import { readAdminLog, readOverview, readStanding, readUsers, type AdminAction, type AdminOverview, type Standing } from '@shared/admin'
 import { LOGIN_IDS, type LoginId } from '@shared/account'
 import type { WorkReply } from '@shared/engineering'
+import { readChoice, type Billing, type PlanId, type SoldPlan } from '@shared/plans'
 import { NO_ANSWER, ODD_ANSWER, readAnswer, readOnlineEvents, readSessions, readStatus, type OnlineEvent, type OnlineSession } from '@shared/online'
 
 /** Whoever is signed in here. The browser keeps the sign-in in a cookie this page can't read. */
@@ -10,6 +11,8 @@ export interface Me {
   confirmed: boolean
   hasPassword: boolean
   stayDays: number
+  /** The plan they picked in JAY, while that costs nothing. */
+  picked: PlanId | null
   standing: Standing | null
 }
 export interface Arrival {
@@ -42,7 +45,7 @@ const meOf = (value: unknown): Me | null => {
   if (!isRecord(value) || !isRecord(value['account'])) return null
   const { email, confirmed } = value['account']
   return {
-    email: String(email), confirmed: confirmed === true, hasPassword: value['hasPassword'] !== false, stayDays: typeof value['stayDays'] === 'number' ? value['stayDays'] : 30,
+    email: String(email), confirmed: confirmed === true, hasPassword: value['hasPassword'] !== false, stayDays: typeof value['stayDays'] === 'number' ? value['stayDays'] : 30, picked: readChoice(value['choice'])?.plan ?? null,
     standing: readStanding(value['standing'], Date.now())
   }
 }
@@ -54,6 +57,7 @@ const arrive = async (route: string, input: object): Promise<WorkReply<Arrival>>
   return !reply.ok ? reply : reply.value ? { ok: true, value: reply.value } : { ok: false, message: ODD_ANSWER }
 }
 const nothing = (): null => null
+const payPage = (value: unknown): string => (isRecord(value) ? String(value['url']) : '')
 
 export const server = {
   /** Null for nobody. */
@@ -83,6 +87,9 @@ export const server = {
   activity: (): Promise<WorkReply<OnlineEvent[]>> => ask('activity', {}, readOnlineEvents),
   setPassword: (input: { password: string; next: string }) => ask('password', input, nothing),
   newCode: (password: string) => ask('recovery-code', { password }, (value) => (isRecord(value) ? String(value['recovery']) : '')),
+  /** Both give the address of Stripe's page. */
+  buy: (order: { plan: SoldPlan; billing: Billing }) => ask('buy', order, payPage),
+  manage: () => ask('manage', {}, payPage),
   stay: (stayDays: number) => ask('settings', { stayDays }, nothing),
   delete: (password: string) => ask('delete', { password }, nothing)
 }

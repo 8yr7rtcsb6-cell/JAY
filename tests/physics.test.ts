@@ -265,7 +265,7 @@ describe('the set-up', () => {
       settings: { gravity: 1e9, seconds: 'long', detail: 'constructor', air: 1 },
       bodies: { a: { motion: 'fly', mass: -5, velocity: [1, NaN, 'x'], path: [{ at: 2 }, { at: 1 }, 7] }, b: 3 },
       links: [{ id: 'l', kind: 'hinge', a: null, b: 'a', axis: [0, 0, 0], ratio: 0 }, { id: 'x', kind: 'glue', b: 'a' }, { id: 'y', kind: 'ball', a: 'a', b: 'a' }],
-      events: [{ id: 'e', do: 'push', what: 'a', at: 99, force: [1e12, 0, 0], lasts: 0 }, { id: 'f', do: 'run', what: 'rm' }],
+      events: [{ id: 'e', do: 'push', what: 'a', at: 999, force: [1e12, 0, 0], lasts: 0 }, { id: 'f', do: 'run', what: 'rm' }],
       loose: ['g', 4]
     })
     expect(read?.settings).toEqual({ ...DEFAULT_PHYSICS.settings, gravity: 50 })
@@ -273,7 +273,7 @@ describe('the set-up', () => {
     expect(read?.bodies['a']?.path.map(({ at }) => at)).toEqual([1, 2])
     expect(read?.links).toHaveLength(1)
     expect(read?.links[0]).toMatchObject({ axis: [0, 0, 1], ratio: -1 })
-    expect(read?.events).toEqual([{ id: 'e', do: 'push', what: 'a', at: 60, force: [100_000, 0, 0], lasts: 0.01 }])
+    expect(read?.events).toEqual([{ id: 'e', do: 'push', what: 'a', at: 180, force: [100_000, 0, 0], lasts: 0.01 }])
     expect(read?.loose).toEqual(['g'])
     expect(restorePhysics(null)).toBeNull()
     expect(restorePhysics(DEFAULT_PHYSICS)).toEqual(DEFAULT_PHYSICS)

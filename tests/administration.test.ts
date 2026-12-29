@@ -8,7 +8,7 @@ import { parseAdminAction, parseClaim, parseUserQuestion } from '../src/main/ipc
 import { createPlan } from '../src/main/plan/plan'
 import { createRemote, type Remote } from '../src/main/sync/remote'
 import { DEFAULT_APP, readStanding, type Standing } from '../src/shared/admin'
-import { accessFor, GRANT_TRUST_MS, periodEnd } from '../src/shared/plans'
+import { accessFor, GRANT_TRUST_MS, periodEnd, type PlanId, type Subscription } from '../src/shared/plans'
 import { openOnline, serveOnline, type Online } from './onlineServer'
 import { plainFile, testSeal } from './safe'
 
@@ -179,7 +179,7 @@ describe('an administrator the owner made', () => {
   it('leaves a record the owner can read, with names', async () => {
     await admin(HELPER, 'grant', { id: USER, note: 'Friend' })
     const [last] = (await admin(OWNER, 'log')) as unknown as Answer[]
-    expect(last).toMatchObject({ action: 'granted', actor: 'helper@example.com', subject: 'user@example.com', detail: 'No end, Friend' })
+    expect(last).toMatchObject({ action: 'granted', actor: 'helper@example.com', subject: 'user@example.com', detail: 'Professional, No end, Friend' })
   })
 })
 
@@ -212,12 +212,13 @@ describe('JAY itself', () => {
     await expect(owner.claim(code, 'wrong')).rejects.toThrow('That isn’t the password of your online account.')
     expect(await owner.claim(code, PASSWORD)).toMatchObject({ role: 'owner' })
 
-    const plan = createPlan({ subscription: () => null, charging: true, now: Date.now, standing: user.standing })
+    const plan = createPlan({ now: Date.now, picked: () => 'community', standing: user.standing })
     await user.refresh()
     expect(plan.access()).toMatchObject({ plan: 'community', decided: null })
-    expect(await owner.act({ type: 'grant', id: USER, until: null, note: 'Thanks' }, PASSWORD)).toMatchObject({ granted: 1 })
+    expect(await owner.act({ type: 'grant', id: USER, plan: 'enterprise', until: null, note: 'Thanks' }, PASSWORD)).toMatchObject({ granted: 1 })
     await user.refresh()
-    expect(plan.access()).toMatchObject({ plan: 'professional', decided: 'granted', limits: { councilSeats: 5 } })
+    expect(plan.access()).toMatchObject({ plan: 'enterprise', decided: 'granted', limits: { councilSeats: 5, simulationSeconds: 180 } })
+    expect(await owner.users({ search: 'user@', filter: 'granted', offset: 0 })).toMatchObject({ total: 1, users: [{ plan: 'enterprise', given: 'enterprise', access: 'granted', paid: null }] })
     await owner.act({ type: 'revoke', id: USER, note: '' }, PASSWORD)
     await user.refresh()
     expect(plan.access()).toMatchObject({ plan: 'community', decided: 'revoked' })
@@ -277,27 +278,34 @@ describe('JAY itself', () => {
 
 describe('what a decision does to the plan', () => {
   const now = Date.parse('2027-05-01T00:00:00Z')
-  const standing = (change: Partial<Standing>): Standing => ({ role: null, access: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, at: now, ...change })
-  const planOf = (change: Partial<Standing>, charging = false, picked: 'community' | 'professional' | null = 'professional'): string => accessFor(null, now, charging, picked, standing(change)).plan
+  const paid: Subscription = { plan: 'professional', billing: 'monthly', startedAt: now, paidUntil: periodEnd(now, 'monthly'), state: 'active' }
+  const standing = (change: Partial<Standing>): Standing => ({ role: null, access: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, given: change.access === 'granted' ? 'professional' : null, selling: null, at: now, ...change })
+  const planOf = (change: Partial<Standing>, isSold = false, picked: PlanId | null = 'professional'): string => accessFor({ now, picked, standing: standing({ ...change, selling: isSold ? 'live' : null }) }).plan
 
   it('gives Professional whatever was picked, also once JAY costs money', () => {
     expect(planOf({ access: 'granted' }, true, 'community')).toBe('professional')
-    expect(planOf({ role: 'owner' }, true)).toBe('professional')
+    expect(planOf({ role: 'owner' }, true)).toBe('enterprise')
+    for (const given of ['maker', 'enterprise'] as const) expect(planOf({ access: 'granted', given }, true)).toBe(given)
     expect(planOf({ role: 'admin' }, true)).toBe('community')
     expect(planOf({ access: 'granted', until: now }, true)).toBe('community')
     expect(planOf({ access: 'granted', at: now - GRANT_TRUST_MS }, true)).toBe('community')
   })
 
   it('takes it away whatever was picked or paid', () => {
-    const paid = { billing: 'monthly' as const, startedAt: now, paidUntil: periodEnd(now, 'monthly') }
     expect(planOf({ access: 'revoked' })).toBe('community')
-    expect(accessFor(paid, now, true, null, standing({ access: 'revoked' })).plan).toBe('community')
+    expect(planOf({ access: 'revoked', subscription: paid }, true)).toBe('community')
     expect(planOf({ suspended: true, access: 'granted' })).toBe('community')
+  })
+
+  it('keeps the larger of a gift and what they pay for', () => {
+    const of = (given: PlanId) => accessFor({ now, standing: standing({ access: 'granted', given, subscription: paid, selling: 'live' }) })
+    expect(of('maker')).toMatchObject({ plan: 'professional', decided: null, subscription: paid })
+    expect(of('enterprise')).toMatchObject({ plan: 'enterprise', decided: 'granted', subscription: paid })
   })
 
   it('follows the owner’s rules for both plans', () => {
     const settings = { ...DEFAULT_APP, openProfessional: false, community: ['cad' as const] }
-    const access = accessFor(null, now, false, 'professional', standing({ settings }))
+    const access = accessFor({ now, picked: 'professional', standing: standing({ settings }) })
     expect(access).toMatchObject({ plan: 'community', mayPick: false, premium: { cad: true, council: false }, limits: { councilSeats: 3, simulationSeconds: 10 } })
   })
 
@@ -310,8 +318,9 @@ describe('what a decision does to the plan', () => {
 describe('what the window may ask', () => {
   it('takes only the actions there are', () => {
     const act = (action: object): unknown => parseAdminAction({ action, password: 'x' })
-    expect(act({ type: 'grant', id: USER, until: null, note: '', extra: 1 })).toEqual({ action: { type: 'grant', id: USER, until: null, note: '' }, password: 'x' })
-    for (const bad of [{ type: 'erase', id: USER }, { type: 'grant', id: 'x', until: null, note: '' }, { type: 'grant', id: USER, until: 1.5, note: '' }, { type: 'grant', id: USER, until: null, note: 'x'.repeat(201) }, { type: 'role', id: USER, role: 'owner' }, { type: 'settings', settings: { ...DEFAULT_APP, blockedProviders: ['nobody'] } }, { type: 'settings', settings: {} }]) expect(() => act(bad)).toThrow(TypeError)
+    expect(act({ type: 'grant', id: USER, plan: 'enterprise', until: null, note: '', extra: 1 })).toEqual({ action: { type: 'grant', id: USER, plan: 'enterprise', until: null, note: '' }, password: 'x' })
+    expect(act({ type: 'sell', on: true, state: 'live' })).toEqual({ action: { type: 'sell', on: true }, password: 'x' })
+    for (const bad of [{ type: 'erase', id: USER }, { type: 'sell' }, { type: 'grant', id: USER, plan: 'community', until: null, note: '' }, { type: 'grant', id: USER, until: null, note: '' }, { type: 'grant', id: 'x', plan: 'maker', until: null, note: '' }, { type: 'grant', id: USER, plan: 'maker', until: 1.5, note: '' }, { type: 'grant', id: USER, plan: 'maker', until: null, note: 'x'.repeat(201) }, { type: 'role', id: USER, role: 'owner' }, { type: 'settings', settings: { ...DEFAULT_APP, blockedProviders: ['nobody'] } }, { type: 'settings', settings: {} }]) expect(() => act(bad)).toThrow(TypeError)
     expect(() => parseUserQuestion({ search: '', filter: 'toString', offset: 0 })).toThrow()
     expect(() => parseClaim({ code: 'x'.repeat(101), password: '' })).toThrow()
   })

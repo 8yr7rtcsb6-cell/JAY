@@ -1,21 +1,17 @@
 import type { Standing } from './admin'
 
+import { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, type Billing, type PlanId, type SoldPlan } from '../../supabase/functions/jay/plans'
+
+export { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, type Billing, type PlanId, type SoldPlan }
+
 /**
  * What belongs to which plan. This is the only list: the main process decides from it, and Settings shows it.
- *
- * While this is false, nobody is charged and Professional is free to pick. It is the one switch to turn later,
- * once JAY can check that someone has paid (see `src/main/plan/plan.ts`).
+ * Names and prices of what is sold are the server's too, so they stand beside it. Whether anything costs money
+ * is decided there as well: once the owner has started it, `standing` says so.
  */
-export const CHARGING: boolean = false
-
-export type PlanId = 'community' | 'professional'
-export type Billing = 'monthly' | 'annual'
-
-export const PLAN_NAMES: Record<PlanId, string> = { community: 'JAY Community', professional: 'JAY Professional' }
-
-/** In pence, so that no sum is ever off by a rounding error. */
-export const PRICES: Record<Billing, number> = { monthly: 999, annual: 9999 }
-export const CURRENCY = 'GBP'
+export const PLAN_NAMES: Record<PlanId, string> = { community: 'JAY Community', maker: 'JAY Maker', professional: 'JAY Professional', enterprise: 'JAY Enterprise' }
+/** The same where there is little room. */
+export const PLAN_SHORT: Record<PlanId, string> = { community: 'Community', maker: 'Maker', professional: 'Professional', enterprise: 'Enterprise' }
 
 /** What everyone gets, also once plans count. */
 export const COMMUNITY = [
@@ -34,11 +30,18 @@ export const PREMIUM = {
   cad: { name: 'Advanced CAD tools', about: 'Drawings, overlap checks, STEP import and editing with Blender.', ready: true },
   machines: { name: 'Manufacturing integrations', about: 'Real printers, mills, lasers and robot arms, and files from OrcaSlicer.', ready: true },
   automation: { name: 'Professional automation', about: 'Tasks that run by themselves.', ready: false },
-  simulation: { name: 'Extended simulations', about: 'Runs of up to 60 seconds instead of 10.', ready: true }
+  simulation: { name: 'Extended simulations', about: 'Longer runs than the 10 seconds of Community.', ready: true }
 } as const satisfies Record<string, { name: string; about: string; ready: boolean }>
 
 export type PremiumId = keyof typeof PREMIUM
 export const PREMIUM_IDS = Object.keys(PREMIUM) as PremiumId[]
+
+/** What each plan adds to the ones before it. */
+const ADDS: Record<PlanId, readonly PremiumId[]> = { community: [], maker: ['cad', 'simulation'], professional: ['council', 'machines', 'automation'], enterprise: [] }
+export const rankOf = (plan: PlanId): number => PLAN_IDS.indexOf(plan)
+/** The smallest plan with this in it. */
+export const firstWith = (id: PremiumId): PlanId => PLAN_IDS.find((plan) => ADDS[plan].includes(id)) ?? 'enterprise'
+const has = (plan: PlanId, id: PremiumId): boolean => rankOf(plan) >= rankOf(firstWith(id))
 
 export interface Limits {
   councilSeats: number
@@ -46,16 +49,40 @@ export interface Limits {
 }
 export const LIMITS: Record<PlanId, Limits> = {
   community: { councilSeats: 3, simulationSeconds: 10 },
-  professional: { councilSeats: 5, simulationSeconds: 60 }
+  maker: { councilSeats: 3, simulationSeconds: 30 },
+  professional: { councilSeats: 5, simulationSeconds: 60 },
+  enterprise: { councilSeats: 5, simulationSeconds: 180 }
 }
 
-/** A paid period. Nothing creates one yet. */
+interface Feature {
+  name: string
+  about: string
+  ready?: boolean
+}
+/** What each plan's card says on top of the plan before it. */
+export const PLAN_FEATURES: Record<PlanId, readonly Feature[]> = {
+  community: COMMUNITY,
+  maker: [PREMIUM.cad, { name: 'Longer simulations', about: `Runs of up to ${LIMITS.maker.simulationSeconds} seconds instead of ${LIMITS.community.simulationSeconds}.` }],
+  professional: [PREMIUM.council, PREMIUM.machines, { name: 'Extended simulations', about: `Runs of up to ${LIMITS.professional.simulationSeconds} seconds.` }, PREMIUM.automation],
+  enterprise: [
+    { name: 'The longest simulations', about: `Runs of up to ${LIMITS.enterprise.simulationSeconds / 60} minutes.` },
+    { name: 'Given by the administrator', about: 'For people JAY’s administrator picks, without a payment in JAY, for as long as they decide.' }
+  ]
+}
+
+/** A paid period, as the server vouches for it. */
 export interface Subscription {
+  plan: SoldPlan
   billing: Billing
   /** The moment the person confirmed. Every later period is counted from here. */
   startedAt: number
   paidUntil: number
+  /** `ending` was cancelled and runs out. `unpaid` is a payment that failed and is tried again. */
+  state: 'active' | 'ending' | 'unpaid'
 }
+/** A renewal can reach this computer late. */
+const RENEWAL_SLACK_MS = 3 * 24 * 60 * 60_000
+export const isPaid = ({ startedAt, paidUntil, state }: Subscription, now: number): boolean => now >= startedAt && now < paidUntil + (state === 'active' ? RENEWAL_SLACK_MS : 0)
 
 /** What someone picked. A wish, never a payment and never a promise to pay. */
 export interface PlanChoice {
@@ -71,7 +98,7 @@ export interface PlanChoice {
 export function readChoice(value: unknown): Pick<PlanChoice, 'plan' | 'billing' | 'at'> | null {
   if (typeof value !== 'object' || value === null) return null
   const { plan, billing, at } = value as Record<string, unknown>
-  if ((plan !== 'community' && plan !== 'professional') || (billing !== 'monthly' && billing !== 'annual') || typeof at !== 'number' || !Number.isFinite(at)) return null
+  if (!(plan === 'community' || isSold(plan)) || !isBilling(billing) || typeof at !== 'number' || !Number.isFinite(at)) return null
   return { plan, billing, at }
 }
 
@@ -80,49 +107,69 @@ export const GRANT_TRUST_MS = 30 * 24 * 60 * 60_000
 
 /** What someone can use right now. */
 export interface Access {
-  charging: boolean
+  /** `test` is for the owner to try the payments out. */
+  selling: 'test' | 'live' | null
   plan: PlanId
   /** What JAY's administrator decided about this account, when that is what counts. */
   decided: 'granted' | 'revoked' | 'suspended' | null
   /** When a grant ends. Null for never. */
   until: number | null
-  /** False when the administrator doesn't let people pick Professional themselves. */
+  /** Whether they may pick a plan for nothing. */
   mayPick: boolean
   subscription: Subscription | null
   premium: Record<PremiumId, boolean>
   limits: Limits
 }
 
+interface Question {
+  now: number
+  /** What they picked themselves. Null for someone who was never asked. */
+  picked?: PlanId | null
+  /** What the server last said about them. */
+  standing?: Standing | null
+  /** For previews, in place of what the server said. */
+  preview?: { subscription: Subscription | null } | null
+}
+
 /**
- * While nobody is charged, the plan someone picked decides, and Professional costs nothing. Who was never asked has
- * everything. Once plans cost money, only a paid period or a gift of JAY's administrator opens Professional, whatever
- * was picked before. What the administrator took away stays closed either way.
+ * Without an online account, or before the server ever answered, someone has Community: a plan belongs to an account.
+ * While nobody is charged, the plan someone picked decides, and costs nothing. Who didn't pick yet has Professional.
+ * Once plans cost money, only a paid period or a gift of JAY's administrator opens more than Community, whatever was
+ * picked before. What the administrator took away stays closed either way.
  */
-export function accessFor(subscription: Subscription | null, now: number, charging = CHARGING, picked: PlanId | null = null, standing: Standing | null = null): Access {
-  const paid = subscription !== null && now >= subscription.startedAt && now < subscription.paidUntil
-  const decided = !standing
+export function accessFor({ now, picked = null, standing = null, preview = null }: Question): Access {
+  const selling = preview ? 'live' : (standing?.selling ?? null)
+  const known = preview?.subscription ?? standing?.subscription ?? null
+  const subscription = known && isPaid(known, now) ? known : null
+  const isGift = standing !== null && !standing.suspended && standing.access !== 'revoked' && now < standing.at + GRANT_TRUST_MS
+  const gift: PlanId | null = !isGift
     ? null
-    : standing.suspended
-      ? 'suspended'
-      : standing.access === 'revoked'
-        ? 'revoked'
-        : (standing.role === 'owner' || standing.access === 'granted') && (standing.until === null || now < standing.until) && now < standing.at + GRANT_TRUST_MS
-          ? 'granted'
-          : null
-  const mayPick = !charging && decided === null && (standing?.settings.openProfessional ?? true)
-  const open = decided === 'granted' || (decided === null && (paid || (mayPick && picked !== 'community')))
-  const premium = Object.fromEntries(PREMIUM_IDS.map((id) => [id, open || (standing?.settings.community.includes(id) ?? false)])) as Record<PremiumId, boolean>
+    : standing.role === 'owner'
+      ? 'enterprise'
+      : standing.given && (standing.until === null || now < standing.until)
+        ? standing.given
+        : null
+  const closed = standing?.suspended ? 'suspended' : standing?.access === 'revoked' ? 'revoked' : null
+  const paid = subscription?.plan ?? 'community'
+  // A small gift doesn't take away a larger plan they pay for.
+  const decided = closed ?? (gift && rankOf(gift) >= rankOf(paid) ? 'granted' : null)
+  const mayPick = standing !== null && selling !== 'live' && closed === null && gift === null && !subscription && standing.settings.openProfessional
+  const theirs: readonly PlanId[] = closed ? [] : [gift ?? 'community', paid, mayPick ? (picked ?? 'professional') : 'community']
+  const plan = theirs.reduce<PlanId>((best, next) => (rankOf(next) > rankOf(best) ? next : best), 'community')
+  const extra = (id: PremiumId): boolean => standing?.settings.community.includes(id) ?? false
+  const premium = Object.fromEntries(PREMIUM_IDS.map((id) => [id, has(plan, id) || extra(id)])) as Record<PremiumId, boolean>
+  const { councilSeats, simulationSeconds } = LIMITS[plan]
   return {
-    charging,
-    plan: open ? 'professional' : 'community',
+    selling,
+    plan,
     decided,
     until: decided === 'granted' ? (standing?.until ?? null) : null,
     mayPick,
-    subscription: paid ? subscription : null,
+    subscription,
     premium,
     limits: {
-      councilSeats: LIMITS[premium.council ? 'professional' : 'community'].councilSeats,
-      simulationSeconds: LIMITS[premium.simulation ? 'professional' : 'community'].simulationSeconds
+      councilSeats: extra('council') ? Math.max(councilSeats, LIMITS.professional.councilSeats) : councilSeats,
+      simulationSeconds: extra('simulation') ? Math.max(simulationSeconds, LIMITS.professional.simulationSeconds) : simulationSeconds
     }
   }
 }
@@ -145,4 +192,4 @@ export function periodEnd(startedAt: number, billing: Billing, periods = 1): num
 const money = new Intl.NumberFormat('en-GB', { style: 'currency', currency: CURRENCY })
 export const priceText = (pence: number): string => money.format(pence / 100)
 
-export const refusalFor = (id: PremiumId): string => `This is part of JAY Professional (${PREMIUM[id].name}). See Settings, Account and plans.`
+export const refusalFor = (id: PremiumId): string => `This is part of ${PLAN_NAMES[firstWith(id)]} (${PREMIUM[id].name}). See Settings, Online account and plans.`

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LOGINS, type LoginId } from '@shared/account'
+import { ADMIN_ROLES } from '@shared/admin'
 import type { WorkReply } from '@shared/engineering'
+import { accessFor, PLAN_SHORT } from '@shared/plans'
 import { Button } from '@/components/Button'
 import { SubTabs } from '@/components/SubTabs'
 import { AdminView } from '@/features/admin/AdminView'
@@ -8,8 +10,7 @@ import { DoorPage, type DoorWays } from '@/features/door/DoorPage'
 import { AccountPage } from './AccountPage'
 import { server, whenEnded, type Arrival, type Me } from './server'
 
-const KINDS = { admin: 'Administrator', professional: 'Professional', community: 'Community' }
-const kindOf = ({ standing }: Me): string => (standing?.role ? KINDS.admin : standing?.access === 'granted' ? KINDS.professional : '')
+const kindOf = ({ standing }: Me): string => (standing?.role ? ADMIN_ROLES[standing.role] : PLAN_SHORT[accessFor({ now: Date.now(), standing, picked: 'community' }).plan])
 
 /** The code a link in an email, Google or Apple came back with. It is taken out of the address at once. */
 function takeCode(): { code: string | null; problem: string | null } {

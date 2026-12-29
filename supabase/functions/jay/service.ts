@@ -1,13 +1,15 @@
+import { isBilling, isSold, PLAN_IDS } from './plans.ts'
 import type { Proofs } from './proofs.ts'
 import { cleanEmail, EMAIL_MAX, isEmail, PASSWORD, passwordProblem } from './rules.ts'
 import { checkPassword, fingerprint, hashPassword, newCode, newToken, readCode } from './secrets.ts'
+import { SellerError, type Seller, type SellerSetup } from './seller.ts'
 
 /**
  * JAY's online accounts. Computers and the web page's gateway come here with a token, and nothing else in JAY reaches
  * the database. It is plain `Request` in, `Response` out, so the tests run it with a Postgres of their own.
  */
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.5.0'
 
 export interface Sql {
   /** Values as parameters only. */
@@ -18,6 +20,10 @@ export interface Dependencies {
   proofs: Proofs
   /** Shared with the web page's gateway, which then may say from which address someone comes. */
   gatewayKey: string | null
+  /** Takes the payments. Null while its key isn't set. */
+  seller?: Seller | null
+  /** Where this service is, for whoever comes back from paying. */
+  home?: string
   /** Goes on after the answer. */
   later: (work: Promise<unknown>) => void
 }
@@ -51,6 +57,11 @@ interface Session {
   origin: Origin
 }
 
+/** Where Stripe's pages lead back to. Supabase shows no web pages here, so it is plain words. */
+const FAREWELLS: Record<string, string> = {
+  paid: 'Thank you! Your payment went through. You can close this page and go back to JAY, which opens your plan in a moment.',
+  managed: 'You can close this page and go back to JAY.'
+}
 const FRESH_SECONDS = 300
 const MAILED_SECONDS = 15 * 60
 const DAYS = [1, 7, 30]
@@ -94,7 +105,7 @@ function networkOf(ip: string): { address: string; network: string } {
   return { address: parts.slice(0, 4).join(':'), network: parts.slice(0, 2).join(':') }
 }
 
-export function createService({ sql, proofs, gatewayKey, later }: Dependencies): (request: Request) => Promise<Response> {
+export function createService({ sql, proofs, gatewayKey, seller = null, home = '', later }: Dependencies): (request: Request) => Promise<Response> {
   const one = async <T>(query: string, values: readonly (string | number | boolean | null)[] = []): Promise<T | null> => (await sql.query<T>(query, values))[0] ?? null
   const value = async <T>(query: string, values: readonly (string | number | boolean | null)[] = []): Promise<T | null> => (await one<{ value: T }>(query, values))?.value ?? null
 
@@ -145,6 +156,27 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
   ]
 
   const standing = (account: string): Promise<unknown> => value('select private.standing_of($1::uuid) as value', [account])
+
+  const customerOf = (account: string): Promise<string | null> => value('select customer as value from private.accounts where id = $1::uuid', [account])
+  const isPaying = async (account: string): Promise<boolean> => (await one('select 1 as x from private.subscriptions where account = $1::uuid', [account])) !== null
+  /** Asks Stripe itself, so it doesn't matter in which order its messages come, or whether one was lost. */
+  const settle = async (shop: Seller, customer: string): Promise<boolean> => {
+    const all = await shop.subscriptions(customer)
+    const running = all.filter(({ state }) => state !== 'over').slice(0, 1)
+    for (const { reference, plan, billing, startedAt, paidUntil, state } of [...all.filter(({ state }) => state === 'over'), ...running]) {
+      await sql.query('select private.record_payment($1, $2, $3, $4, to_timestamp($5::float8), to_timestamp($6::float8), $7)', [customer, reference, plan, billing, startedAt, paidUntil, state])
+    }
+    return running.length > 0
+  }
+  /** For someone who may buy at the moment. */
+  const shopFor = async (session: Session): Promise<{ shop: Seller; setup: SellerSetup }> => {
+    const row = await one<{ state: string | null; config: SellerSetup; role: string | null; closed: boolean }>(
+      `select s.state, s.config, m.role, m.suspended_at is not null or coalesce(m.access = 'revoked', false) as closed
+       from private.seller s left join private.members m on m.user_id = $1::uuid`, [session.account])
+    if (row?.closed) throw new Refusal('no-buying', 403)
+    if (!seller || !row?.state || row.config.mode !== seller.mode || (row.state === 'test' && !row.role)) throw new Refusal('not-selling')
+    return { shop: seller, setup: row.config }
+  }
 
   interface Entry {
     account: string
@@ -302,7 +334,10 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
 
   const signedIn: Record<string, (session: Session, input: Input) => Promise<unknown>> = {
     async me({ account, email, confirmed, hash, id: session }) {
-      const row = await one<{ settings: Input }>('select settings from private.accounts where id = $1::uuid', [account])
+      const row = await one<{ settings: Input; customer: string | null; late: boolean }>(
+        'select a.settings, a.customer, s.paid_until < now() as late from private.accounts a left join private.subscriptions s on s.account = a.id where a.id = $1::uuid', [account])
+      // A renewal nobody told us about. The next answer has it.
+      if (seller && row?.late && row.customer) later(settle(seller, row.customer).catch(() => undefined))
       return { account: { id: account, email, confirmed }, session, hasPassword: hash !== null, choice: row?.settings['plan'] ?? null, stayDays: row?.settings['stayDays'] ?? 30, standing: await standing(account) }
     },
     async 'sign-out'(session) {
@@ -351,7 +386,8 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
     },
     async choice(session, input) {
       const { plan, billing, at } = input
-      if ((plan !== 'community' && plan !== 'professional') || (billing !== 'monthly' && billing !== 'annual') || typeof at !== 'number' || !Number.isSafeInteger(at)) throw new Refusal('input')
+      // Enterprise is given, never picked.
+      if (!(plan === 'community' || isSold(plan)) || !isBilling(billing) || typeof at !== 'number' || !Number.isSafeInteger(at)) throw new Refusal('input')
       await sql.query("update private.accounts set settings = jsonb_set(settings, '{plan}', $2::text::jsonb) where id = $1::uuid", [session.account, JSON.stringify({ plan, billing, at })])
       return {}
     },
@@ -363,10 +399,46 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
     },
     async delete(session, input) {
       await confirm(session, password(input))
+      if (await one("select 1 as x from private.members where user_id = $1::uuid and role = 'owner'", [session.account])) throw new Refusal('owner', 403)
+      // First, because without the account nobody could stop the payments any more.
+      const customer = await customerOf(session.account)
+      if (customer && seller) await seller.close(customer)
+      else if (await isPaying(session.account)) throw new Refusal('paying', 403)
       const gone = await one("delete from private.accounts a where id = $1::uuid and not exists (select from private.members m where m.user_id = a.id and m.role = 'owner') returning 1 as x", [session.account])
       if (!gone) throw new Refusal('owner', 403)
       await note('deleted', session.account, session.origin)
       return {}
+    },
+
+    /** Gives the address of Stripe's page. Nothing is bought before they pay there. */
+    async buy(session, input) {
+      const { plan, billing } = input
+      if (!isSold(plan) || !isBilling(billing)) throw new Refusal('input')
+      const { shop, setup } = await shopFor(session)
+      await take([{ name: `buy|${session.account}`, free: 20, times: [HOUR, 60, HOUR] }])
+      let customer = await customerOf(session.account)
+      if (!customer) {
+        customer = await shop.newCustomer(session.account, session.email)
+        await sql.query('update private.accounts set customer = $2 where id = $1::uuid', [session.account, customer])
+      } else if (await settle(shop, customer)) throw new Refusal('has-plan', 409)
+      return { url: await shop.checkout(setup, { customer, plan, billing, back: `${home}/paid` }) }
+    },
+    /** Changing, cancelling and invoices, on Stripe's page. Works for whoever ever paid, also once nothing is sold. */
+    async manage(session) {
+      const customer = await customerOf(session.account)
+      const setup = await value<SellerSetup>('select config as value from private.seller')
+      if (!seller || !customer || setup?.mode !== seller.mode) throw new Refusal('no-payments')
+      await take([{ name: `manage|${session.account}`, free: 30, times: [HOUR, 60, HOUR] }])
+      return { url: await seller.manage(setup, customer, `${home}/managed`) }
+    },
+    /** While someone waits for their payment to arrive. */
+    async 'buy/check'(session) {
+      const customer = await customerOf(session.account)
+      if (seller && customer) {
+        await take([{ name: `check|${session.account}`, free: 600, times: [HOUR, 60, 600] }])
+        await settle(seller, customer)
+      }
+      return { paying: await isPaying(session.account), standing: await standing(session.account) }
     },
 
     async claim(session, input) {
@@ -376,8 +448,11 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
     async admin(session, input) {
       const action = text(input, 'action', 30)
       const question = isRecord(input['input']) ? input['input'] : {}
+      if (action === 'sell') return sell(session, question['on'])
+      if (action === 'grant' && question['plan'] !== undefined && !PLAN_IDS.slice(1).some((plan) => plan === question['plan'])) throw new Refusal('input')
       const before = Date.now()
       const answer = admin(await value('select private.administer($1::uuid, $2, $3, $4::text::jsonb) as value', [session.account, isFresh(session), action, JSON.stringify(question)]))
+      if (action === 'overview' && isRecord(answer)) return { ...answer, sellerKey: seller?.mode ?? null }
       return action === 'status' && isRecord(answer) ? { ...answer, version: VERSION, databaseMs: Date.now() - before } : answer
     },
 
@@ -389,6 +464,16 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
       await sql.query('delete from public.library_items where user_id = $1::uuid', [session.account])
       return {}
     }
+  }
+  /** Sets everything up at Stripe and starts taking money, or stops. */
+  const sell = async (session: Session, on: unknown): Promise<unknown> => {
+    if (typeof on !== 'boolean') throw new Refusal('input')
+    const fresh = isFresh(session)
+    admin(await value('select private.may_sell($1::uuid, $2) as value', [session.account, fresh]))
+    if (on && !seller) throw new Refusal('no-seller')
+    const before = await value<SellerSetup | Input>('select config as value from private.seller')
+    const setup = on && seller ? await seller.prepare(home, before && 'mode' in before ? (before as SellerSetup) : null) : null
+    return admin(await value('select private.sell($1::uuid, $2, $3, $4::text::jsonb) as value', [session.account, fresh, setup?.mode ?? null, setup && JSON.stringify(setup)]))
   }
   const isFresh = ({ proved }: Session): boolean => proved !== null && proved < FRESH_SECONDS
   function admin(answer: unknown): unknown {
@@ -414,7 +499,7 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
     new Response(body, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000' } })
 
   /** Stops reading at the limit, whatever the header said. */
-  async function read(request: Request, most: number): Promise<Input> {
+  async function readText(request: Request, most: number): Promise<string> {
     const parts: Uint8Array[] = []
     let size = 0
     for await (const part of request.body ?? []) {
@@ -428,13 +513,28 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
       whole.set(part, at)
       at += part.length
     }
+    return new TextDecoder().decode(whole)
+  }
+  async function read(request: Request, most: number): Promise<Input> {
+    const body = await readText(request, most)
     try {
-      const parsed: unknown = size === 0 ? {} : JSON.parse(new TextDecoder().decode(whole))
+      const parsed: unknown = body === '' ? {} : JSON.parse(body)
       if (isRecord(parsed)) return parsed
     } catch {
       // Answered below, without repeating what was sent.
     }
     throw new Refusal('input')
+  }
+
+  /** Stripe says that something changed. A failure makes it say so again later. */
+  async function hear(request: Request): Promise<string> {
+    const setup = await value<SellerSetup | Input>('select config as value from private.seller')
+    const body = await readText(request, 1_000_000)
+    const secret = setup && 'secret' in setup && typeof setup['secret'] === 'string' ? setup['secret'] : null
+    const message = seller && secret ? await seller.listen(body, request.headers.get('stripe-signature') ?? '', secret) : null
+    if (!seller || !message) throw new Refusal('signature', 400)
+    if (message.customer && (await one('select 1 as x from private.accounts where customer = $1', [message.customer]))) await settle(seller, message.customer)
+    return JSON.stringify({ ok: true })
   }
 
   async function run(request: Request, route: string): Promise<string> {
@@ -443,6 +543,7 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
       return JSON.stringify({ ok: true, value: { version: VERSION } })
     }
     if (request.method !== 'POST') throw new Refusal('unknown', 404)
+    if (route === 'seller') return hear(request)
     const origin = await originOf(request)
     const isPull = route === 'copy/pull'
     const entrance = Object.hasOwn(open, route) ? open[route] : undefined
@@ -458,10 +559,13 @@ export function createService({ sql, proofs, gatewayKey, later }: Dependencies):
   return async (request) => {
     // Whatever stands before it depends on where it runs.
     const route = new URL(request.url).pathname.replace(/^(\/functions\/v1)?\/jay\//, '').replace(/^\//, '')
+    const farewell = request.method === 'GET' && Object.hasOwn(FAREWELLS, route) ? FAREWELLS[route] : undefined
+    if (farewell) return new Response(farewell, { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } })
     try {
       return answer(200, await run(request, route))
     } catch (error) {
       if (error instanceof Refusal) return answer(error.status, JSON.stringify({ ok: false, error: error.code, ...(error.wait === null ? {} : { wait: error.wait }) }))
+      if (error instanceof SellerError) return answer(502, JSON.stringify({ ok: false, error: error.code }))
       const code = isRecord(error) || error instanceof Error ? String((error as { code?: unknown }).code ?? '') : ''
       if (code === 'JY001') return answer(403, '{"ok":false,"error":"suspended"}')
       if (code.startsWith('22') || code === '23514') return answer(400, '{"ok":false,"error":"input"}')
