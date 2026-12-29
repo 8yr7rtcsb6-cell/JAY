@@ -76,7 +76,19 @@ tests/          Vitest
 
 `SplitView` divides the window. The left half follows the navigation, the right half is always `JayPanel`.
 Dashboard, Vision and Studio are views of one `Stage`: the camera with the transparent 3D canvas on top.
-Switching between them fades layers, so keep them in the same component. The other sections use `Page`.
+Switching between them fades layers, so keep them in the same component and under the same `key` of the `Boundary` in `App.tsx`. A new key rebuilds the WebGL workspace, which takes a second. The other sections use `Page`.
+
+### Speed
+
+JAY runs on every main kind of computer, so it has to be quick on the slowest. `tests/speed.test.ts` guards what is loaded before it is needed.
+
+- **The sign-in page loads alone.** Nothing it imports may lead to `three` or a store that needs it. `App` is read while the password is typed.
+- **Sections load on demand** through `lib/onDemand.tsx`, and quietly once JAY is idle. Don't use React's `lazy`: it holds new content back for 300 ms.
+- **Heavy libraries in the main process** are imported where they are first used, as in `cloud/anthropic.ts`. Many small files cost the most at a start.
+- **Nothing asks for a frame while it waits.** The core at rest waits with a timer, 3D draws on demand, and a poll with the same answer as before must not change a store.
+- **A renderer of your own** calls `trustShaders()`, or three.js waits for the driver after each shader. `graphics()` in `lib/webgl.ts` makes one context to find out about the card, so ask it.
+- `lib/computer.ts` picks the 3D quality for `auto`. Changes for slow computers belong there, not in the views.
+- Measure before and after, on the same computer and in the same way, and say which computer it was.
 
 ### 3D workspace
 
@@ -235,7 +247,7 @@ Microphone → `lib/capture.ts` (16 kHz, a tenth of a second at a time) → `voi
 Camera → `lib/hands/tracker.ts` → `worker.ts` (MediaPipe) → `stores/hands.ts` → `smoothing.ts` → `gestures.ts` → `Reading` → `HandPanel` and the skeleton in `HandLayer`.
 
 - **Never update `@mediapipe/tasks-vision` past 0.10.35** without checking it. From 1.0.0 on it reports usage to Google and has no switch for that. A test guards this, and the window can't reach the network anyway.
-- MediaPipe runs in a worker and on the processor. The graphics card belongs to the AI models. One picture is in flight at a time, so a slow computer skips pictures instead of lagging. Anything that lasts is therefore measured in milliseconds, never in pictures.
+- MediaPipe runs in a worker and on the processor. The graphics card belongs to the AI models, unless the user switches `hands.card` on. One picture is in flight at a time, and the next one is always the newest, so a slow computer skips pictures instead of lagging. Anything that lasts is therefore measured in milliseconds, never in pictures.
 - It runs only while the camera is live and something shows the result.
 - Joints are in the camera's unmirrored view, and MediaPipe's left and right are right for that. Only drawing mirrors. `Direction` and `roll` are from the user's own view.
 - `shape.ts` measures, `gestures.ts` decides, both without React. Poses use `world` joints, so distance to the camera doesn't matter.
@@ -389,7 +401,7 @@ JAY is meant to become freemium: Community (free) and Professional (£9.99 a mon
 
 ### Releases
 
-This is **JAY Mark I, version 0.2.2**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.3.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
@@ -413,7 +425,7 @@ This is **JAY Mark I, version 0.2.2**, a public beta. The number is in `package.
 - **New thing JAY can do on the computer:** add its fields to `STEPS`, its permission to `PERMISSIONS`, a case in `desk.ts`, its phrases to `computerWords.ts` and a line to the planner's prompt. Then test a refusal, a second click, and a name that points outside the approved folders.
 - **New council specialist:** add it to `COUNCIL_ROLES` and `SPECIALTY` in `council/prompts.ts`. With more than five, extend the letters in `SCORE_LINE`.
 - **New 3D command:** add its fields to `COMMANDS` in `shared/workspace.ts`, a line to the prompt in `assistant/planner.ts`, and a case in `stage/commands.ts`. Then test it with nonsense, and try it on a real small model.
-- **New view:** the `Boundary` in `App.tsx` already catches it when it breaks. Give a part its own `Boundary` when the rest of the view should go on.
+- **New view:** add it with `onDemand` in `App.tsx`. The `Boundary` there already catches it when it breaks. Give a part its own `Boundary` when the rest of the view should go on.
 - **New command:** add a file in `src/main/assistant/skills/` and register it in `skills/index.ts`. `/help` picks it up.
 - **New AI backend:** implement `ChatProvider` and swap it in at `src/main/index.ts`.
 - **New cloud service:** add it to `CLOUD_PROVIDERS` and to `cloud/adapters.ts`. Most speak OpenAI's format, so `createOpenAiCompatibleAdapter` is enough. Add its key to `tests/adapters.test.ts`, which checks that errors never repeat it.

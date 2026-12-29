@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.2.2, public beta.
+JAY Mark I, version 0.3.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -289,9 +289,9 @@ A webcam sees sideways and up well, but can only guess how far away your hand is
 
 Mouse and keyboard always work, and win: a click on the 3D view makes your hands let go. `Esc` puts back what you are holding, except in full screen, where it leaves full screen.
 
-It works best with your whole hand in view, good light and one person in the picture. Lines that jump mean it isn't sure. The panel shows how many pictures a second your computer manages: below about 15, the skeleton visibly trails behind quick movements.
+It works best with your whole hand in view, good light and one person in the picture. Lines that jump mean it isn't sure. The panel shows how many pictures a second your computer manages: below about 15, the skeleton visibly trails behind quick movements. **Adjust → Use the graphics card** can make it a good deal faster. Turn it off again if hands jump, or if a local AI model gets slower.
 
-**Everything runs on your computer**, on the processor, free and without an internet connection. Pictures are looked at in memory and dropped. JAY uses MediaPipe 0.10.35 on purpose: from version 1.0 on it reports usage to Google.
+**Everything runs on your computer**, free and without an internet connection. Pictures are looked at in memory and dropped. JAY uses MediaPipe 0.10.35 on purpose: from version 1.0 on it reports usage to Google.
 
 ## Let it use your computer
 
@@ -407,7 +407,7 @@ Everything is under **Settings**:
 
 - **Personality:** JAY's manner, humour and length of answers, what it calls you, and wishes in your own words. How well a model follows them depends on the model
 - **Appearance:** six themes, one of them light and one with high contrast, three text sizes, and less motion
-- **3D quality:** Fast, Balanced or Fine. It changes the picture, never your models
+- **3D quality:** Automatic, Fast, Balanced or Fine. Automatic looks at your graphics card, processor and memory and picks Fast or Balanced. It changes the picture, never your models
 - **Gestures:** which hand counts, whether turning and resizing work, and what an open palm does
 - **Shortcuts:** click one and press new keys, or switch it off
 - **Privacy:** what can leave your computer right now, and switches for the camera and microphone

@@ -8,6 +8,9 @@ import type { Fetch } from './http'
  */
 export function createBrowserFetch(): Fetch {
   const services = session.fromPartition('services', { cache: false })
+  // Otherwise Chromium downloads a dictionary from Google.
+  services.setSpellCheckerEnabled(false)
+  if (process.platform !== 'darwin') services.setSpellCheckerLanguages([])
   // The default name tells every service which Electron and system this is.
   services.setUserAgent(`JAY/${app.getVersion()}`)
   return (url, init) => services.fetch(String(url), { ...init, credentials: 'omit' })

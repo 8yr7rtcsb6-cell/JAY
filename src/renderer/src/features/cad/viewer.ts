@@ -12,6 +12,7 @@ import type { Vec3 } from '@shared/scene'
 import { pixelRatio, quality, token } from '@/lib/look'
 import type { Picked } from '@/lib/cad/place'
 import { edgePoints, faceGeometry, geometryOfBody } from '@/lib/cad/shape'
+import { trustShaders } from '@/lib/webgl'
 
 /** Straight views without perspective, so equal lengths look equal. */
 export const LOOKS = {
@@ -94,6 +95,7 @@ function drawBody(body: CadBody, line: LineBasicMaterial): Drawn {
 
 export function createViewer(canvas: HTMLCanvasElement, onPick: (picked: Picked | null, more: boolean) => void): Viewer {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: quality().smooth })
+  trustShaders(renderer)
   renderer.setPixelRatio(pixelRatio())
   const camera = new OrthographicCamera(-1, 1, 1, -1, -1000, 1000)
   camera.up.set(0, 0, 1)

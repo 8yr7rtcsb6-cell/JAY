@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { ProviderError } from '../assistant/providers/types'
 import { brokenOff, declined, httpError, lengthNote, unreachable } from './errors'
 import { errorDetail, readFailure, type Fetch } from './http'
@@ -7,8 +7,12 @@ import type { CloudAdapter, TokenUsage } from './types'
 
 const NAME = 'Claude'
 
-const createClient = (key: string, fetch: Fetch): Anthropic =>
-  new Anthropic({
+type Library = typeof Anthropic
+/** Several hundred files, so they are only read once somebody uses Claude. */
+const loadLibrary = async (): Promise<Library> => (await import('@anthropic-ai/sdk')).default
+
+const createClient = (Library: Library, key: string, fetch: Fetch): Anthropic =>
+  new Library({
     apiKey: key,
     // Set, so environment variables on this computer can't redirect the key or switch on logging.
     authToken: null,
@@ -34,10 +38,10 @@ const toMessage = ({ role, content, images = [] }: ChatTurn): Anthropic.MessageP
         ]
 })
 
-function toProviderError(error: unknown, key: string, signal: AbortSignal): unknown {
+function toProviderError(Library: Library, error: unknown, key: string, signal: AbortSignal): unknown {
   if (signal.aborted) return signal.reason
-  if (error instanceof Anthropic.APIConnectionError) return unreachable(NAME, readFailure(error.cause).code)
-  if (error instanceof Anthropic.APIError) {
+  if (error instanceof Library.APIConnectionError) return unreachable(NAME, readFailure(error.cause).code)
+  if (error instanceof Library.APIError) {
     return httpError(NAME, error.status ?? 500, errorDetail(error.error), key)
   }
   return error instanceof ProviderError ? error : brokenOff(NAME)
@@ -49,9 +53,10 @@ export function createAnthropicAdapter(fetch: Fetch): CloudAdapter {
     keyHint: 'It starts with sk-ant-.',
 
     async listModels(key, signal) {
+      const Library = await loadLibrary()
       try {
         const models = []
-        for await (const model of createClient(key, fetch).models.list({ limit: 1000 }, { signal })) {
+        for await (const model of createClient(Library, key, fetch).models.list({ limit: 1000 }, { signal })) {
           models.push({
             id: model.id,
             label: model.display_name,
@@ -61,17 +66,18 @@ export function createAnthropicAdapter(fetch: Fetch): CloudAdapter {
         }
         return models
       } catch (error) {
-        throw toProviderError(error, key, signal)
+        throw toProviderError(Library, error, key, signal)
       }
     },
 
     async *stream({ key, model, system, turns, maxTokens, signal, onUsage }) {
+      const Library = await loadLibrary()
       let usage: TokenUsage = { input: 0, cached: 0, cacheWrite: 0, output: 0 }
       let hasText = false
       let ended = false
       let begun = false
       try {
-        const events = await createClient(key, fetch).messages.create(
+        const events = await createClient(Library, key, fetch).messages.create(
           { model, system, messages: turns.map(toMessage), max_tokens: maxTokens, stream: true },
           { signal }
         )
@@ -100,8 +106,8 @@ export function createAnthropicAdapter(fetch: Fetch): CloudAdapter {
         }
         if (!ended && !signal.aborted) throw brokenOff(NAME)
       } catch (error) {
-        if (begun && !signal.aborted && error instanceof Anthropic.APIConnectionError) throw brokenOff(NAME)
-        throw toProviderError(error, key, signal)
+        if (begun && !signal.aborted && error instanceof Library.APIConnectionError) throw brokenOff(NAME)
+        throw toProviderError(Library, error, key, signal)
       }
     }
   }

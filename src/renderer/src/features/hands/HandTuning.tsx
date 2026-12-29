@@ -45,6 +45,12 @@ export function HandTuning(): React.JSX.Element {
         />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <Switch
+          label="Use the graphics card"
+          hint="Try it if JAY looks at fewer than 20 pictures a second, and compare. Turn it off again if hands get slower or jump."
+          checked={hands.card}
+          onChange={(card) => void update({ card })}
+        />
         <Switch label="Show the skeleton" checked={hands.skeleton} onChange={(skeleton) => void update({ skeleton })} />
         {hands.calibration && (
           <Button onClick={() => void update({ calibration: null })}>Forget the calibration</Button>

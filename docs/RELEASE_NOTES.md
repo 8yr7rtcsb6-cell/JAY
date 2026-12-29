@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.2.2
+# JAY Mark I — Version 0.3.0
 
 Public beta, December 2026. It is free, and so are all features of JAY Professional in this release.
 
@@ -20,13 +20,26 @@ The [user manual](USER_MANUAL.md) has the details.
 ## What to know before you start
 
 - **No physical machine has ever been connected to it.** Four of the five kinds of real machines were only tried against stand-ins. The machines without an address are simulated
-- **The Windows and ARM Linux versions have never been started, and the Mac version hardly.** One person has used versions 0.2.0 and 0.2.1 on a Mac. All were built on Linux, where only the version for Intel and AMD was tried properly
+- **The Windows and ARM Linux versions have never been started, and the Mac version hardly.** One person has used versions 0.2.0 to 0.2.2 on a Mac. All were built on Linux, where only the version for Intel and AMD was tried properly
 - **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
 - **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
 - **Nobody has signed in from a second physical computer yet.** The server is online and works over the internet, but it was only used from one computer
 - **It doesn't update itself**
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.3.0
+
+This version is about speed, on every kind of computer. The times are from one Linux computer without a graphics card, with 0.2.2 and 0.3.0 measured the same way. Other computers will show other numbers.
+
+- **The sign-in page is there in 0.4 seconds** instead of 0.6. It loads a twentieth of what it used to, and the rest arrives while you type
+- **Signing in takes 0.4 seconds** instead of 0.65. Your password is as hard to guess as before: JAY only stopped doing the same calculation twice
+- **Dashboard, Vision and Studio switch at once.** The first visit to Studio took 1.3 seconds, because JAY rebuilt the whole 3D workspace each time
+- **Less memory:** about 80 MB less after signing in
+- **Less work while idle:** JAY's core is drawn more cheaply, and rests more when you're away or in another window
+- **3D quality picks itself.** The new choice **Automatic** looks at the graphics card, processor and memory. It is the usual one for new accounts. If you have used JAY before, choose it under **Settings → 3D quality**
+- **Hand tracking looks at about 14 pictures a second** instead of 10, because it no longer waits for the camera after each one. **Use the graphics card** in the hand settings can make it faster still. It is off at first, and nobody has tried it on a real graphics card yet
+- JAY no longer asks Google for a spelling dictionary, which 0.2.2 did when it prepared the connection for AI services
 
 ## New in 0.2.2
 

@@ -36,7 +36,8 @@ export const useSystem = create<SystemState>()((set, get) => ({
   },
   refreshConnections: async () => {
     const [provider] = await Promise.all([window.jay.provider.status(), get().refreshVoice()])
-    set({ provider })
+    // Polled as well, so the same answer as before mustn't draw anything again.
+    if (JSON.stringify(provider) !== JSON.stringify(get().provider)) set({ provider })
   },
   refreshVoice: async () => {
     const voice = await window.jay.voice.status()

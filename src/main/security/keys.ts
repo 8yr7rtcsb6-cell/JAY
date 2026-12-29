@@ -34,7 +34,7 @@ export interface Keys {
   /** For checking a password later. Its own salt every time, and nothing leads back from it. */
   hash: (password: string) => Promise<string>
   verify: (password: string, hash: string) => Promise<boolean>
-  /** Takes as long as a real check, so a missing account can't be told from a wrong password. */
+  /** Takes as long as a real wrong password, so a missing account can't be told from a wrong password. */
   pretend: (password: string) => Promise<void>
   lockWithPassword: (key: Uint8Array, account: string, password: string) => Promise<Locks['password']>
   lockWithCode: (key: Uint8Array, account: string, code: string) => Locks['recovery']
@@ -78,7 +78,11 @@ export function createKeys(cost: Cost = COST): Keys {
   return {
     hash,
     verify: (password, known) => argon2Verify({ password: clean(password), hash: known }),
-    pretend: async (password) => void (await hash(password)),
+    // A wrong password is tried on the lock and then against the hash, see auth.ts.
+    pretend: async (password) => {
+      await hash(password)
+      await hash(password)
+    },
     async lockWithPassword(key, account, password) {
       const salt = randomBytes(16)
       return { ...cost, salt: salt.toString('base64'), key: wrap(key, await fromPassword(password, salt, cost), `${account}/password`) }

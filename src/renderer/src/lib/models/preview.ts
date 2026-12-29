@@ -14,6 +14,7 @@ import {
 } from 'three'
 import type { Asset } from '@shared/assets'
 import type { Model } from './model'
+import { trustShaders } from '@/lib/webgl'
 
 const SIZE = { width: 288, height: 216 }
 
@@ -67,6 +68,7 @@ export async function drawPicture(
   node: Object3D, box: Box3 | null, size: { width: number; height: number }, type: 'image/png' | 'image/webp', around = box
 ): Promise<Uint8Array<ArrayBuffer>> {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+  trustShaders(renderer)
   try {
     renderer.toneMapping = NeutralToneMapping
     renderer.setSize(size.width, size.height, false)

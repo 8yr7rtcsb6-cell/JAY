@@ -4,7 +4,7 @@ import { NeutralToneMapping } from 'three'
 import { useDrawnLight, useQuality } from '@/lib/look'
 import { draggedAsset } from '@/features/assets/dragAsset'
 import { useAssets } from '@/stores/assets'
-import { hasWebGl } from '@/lib/webgl'
+import { hasWebGl, trustShaders } from '@/lib/webgl'
 import { useStudio } from '@/stores/studio'
 import { useGrab } from '@/stores/grab'
 import { Gizmo } from './Gizmo'
@@ -108,6 +108,7 @@ export function WorkspaceLayer({ ref, visible, editable, handsRef, whole }: Prop
             frameloop="demand"
             shadows={sun > 0 && 'percentage'}
             dpr={[...pixels]}
+            onCreated={({ gl }) => trustShaders(gl)}
             gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
             camera={{ fov: 40, near: 1, far: 4000, position: START_VIEW.position }}
             resize={{ scroll: false, debounce: 0 }}

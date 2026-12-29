@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { App } from '@/app/App'
-import { WindowButtons } from '@/components/TitleBar'
+import { WindowButtons } from '@/components/WindowButtons'
+import { onDemand } from '@/lib/onDemand'
 import { flushPersist } from '@/lib/persist'
 import { useAuth } from '@/stores/auth'
 import { DoorPage, type DoorWays } from '../door/DoorPage'
 
-/** Nothing of JAY is loaded before somebody is signed in, and the main process wouldn't answer either. */
+const App = onDemand(async () => (await import('@/app/App')).App)
+
+/** No saved work is loaded before somebody is signed in, and the main process wouldn't answer either. */
 export function Entrance(): React.JSX.Element | null {
   const { state, code, scope, busy, isWaiting, notice, load, forgetCode, register, signIn, recover, forgot, newPassword, bring, cancel, clear } = useAuth()
   const [failed, setFailed] = useState(false)
@@ -15,13 +17,15 @@ export function Entrance(): React.JSX.Element | null {
       () => window.jay.ultron.ready(),
       () => setFailed(true)
     )
+    // The program itself is read while the password is typed, so signing in doesn't wait for it.
+    App.prepare().catch(() => undefined)
     return window.jay.auth.onEnding(() => {
       void flushPersist().finally(() => window.jay.auth.flushed())
     })
   }, [load])
   const ways = useMemo<DoorWays>(() => ({ register, signIn, recover, forgot, newPassword, bring, cancel, clear }), [register, signIn, recover, forgot, newPassword, bring, cancel, clear])
 
-  if (state?.me && !code) return <App />
+  if (state?.me && !code) return <App.View />
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)]">
       <header className="drag flex h-12 items-center justify-end pr-2">

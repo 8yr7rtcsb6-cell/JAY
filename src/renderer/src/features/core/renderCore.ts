@@ -47,6 +47,9 @@ const bright = (alpha: number): string => `rgb(${colours.bright} / ${alpha})`
 
 type Context = CanvasRenderingContext2D
 
+/** Steps of brightness among the filaments. More can't be told apart. */
+const SHADES = 12
+
 export function renderCore(ctx: Context, size: number, frame: CoreFrame, theme: CoreColours): void {
   colours = theme
   const radius = size / 2
@@ -121,6 +124,8 @@ function drawFilaments(ctx: Context, radius: number, frame: CoreFrame): void {
   const inner = radius * 0.6
   ctx.lineWidth = Math.max(1, radius * 0.006)
   ctx.lineCap = 'round'
+  // Strokes of nearly the same brightness are drawn together, because every separate one costs as much as all of them.
+  const paths = Array.from({ length: SHADES }, () => new Path2D())
   for (let index = 0; index < count; index++) {
     const angle = (index / count) * TAU
     const ripple =
@@ -130,12 +135,14 @@ function drawFilaments(ctx: Context, radius: number, frame: CoreFrame): void {
     const length = radius * (0.02 + ripple * (0.045 + energy * 0.09 + pulse * 0.05))
     const cos = Math.cos(angle)
     const sin = Math.sin(angle)
-    ctx.strokeStyle = main((0.14 + ripple * 0.6) * glow)
-    ctx.beginPath()
-    ctx.moveTo(cos * inner, sin * inner)
-    ctx.lineTo(cos * (inner + length), sin * (inner + length))
-    ctx.stroke()
+    const path = paths[Math.max(0, Math.min(SHADES - 1, Math.floor(ripple * SHADES)))]
+    path?.moveTo(cos * inner, sin * inner)
+    path?.lineTo(cos * (inner + length), sin * (inner + length))
   }
+  paths.forEach((path, shade) => {
+    ctx.strokeStyle = main((0.14 + ((shade + 0.5) / SHADES) * 0.6) * glow)
+    ctx.stroke(path)
+  })
 }
 
 /** Points on tilted orbits, dimmer on the far side. */

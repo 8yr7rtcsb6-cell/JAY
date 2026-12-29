@@ -5,6 +5,7 @@ import { keysOf, readKeys, SHORTCUTS, shortcutFor, showKeys, toAccelerator, whyN
 import { readFileSync } from 'node:fs'
 import { buildSystemPrompt } from '../src/main/assistant/persona'
 import { parseSettingsPatch } from '../src/main/ipc/validate'
+import { qualityFor } from '../src/renderer/src/lib/computer'
 import { createPalmHold } from '../src/renderer/src/lib/hands/palm'
 import type { HandReading, Pose } from '../src/renderer/src/lib/hands/types'
 
@@ -26,6 +27,24 @@ describe('settings from the page', () => {
     const { personality } = parseSettingsPatch({ personality: { ...DEFAULT_SETTINGS.personality, callMe: 'a'.repeat(500), wishes: 'b'.repeat(5000) } })
     expect(personality?.callMe.length ?? 0).toBeLessThanOrEqual(40)
     expect(personality?.wishes.length ?? 0).toBeLessThanOrEqual(800)
+  })
+})
+
+describe('the 3D quality JAY picks', () => {
+  const pick = (renderer: string, threads = 8, memoryGb: number | undefined = 8): string => qualityFor({ renderer, threads, memoryGb })
+  it('is Balanced with a real graphics card', () => {
+    expect(pick('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)')).toBe('balanced')
+    expect(pick('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)', 12)).toBe('balanced')
+    expect(pick('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('balanced')
+    // A browser that says nothing about the memory isn't a small computer.
+    expect(qualityFor({ renderer: 'Mesa AMD Radeon RX 6600', threads: 8, memoryGb: undefined })).toBe('balanced')
+  })
+  it('is Fast for older, small and card-less computers', () => {
+    expect(pick('ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)', 12)).toBe('fast')
+    expect(pick('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('fast')
+    expect(pick('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('fast')
+    expect(pick('Apple M1', 4)).toBe('fast')
+    expect(pick('Apple M1', 8, 4)).toBe('fast')
   })
 })
 

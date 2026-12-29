@@ -1,7 +1,8 @@
-import { RENDER_QUALITIES, TEXT_SIZES } from '@shared/look'
+import { QUALITY_CHOICES, TEXT_SIZES } from '@shared/look'
 import { Choices } from '@/components/Choices'
 import { Switch } from '@/components/Switch'
 import { ThemeChoice } from '@/components/ThemeChoice'
+import { useQuality } from '@/lib/look'
 import { useSystem } from '@/stores/system'
 import { Group } from './fields'
 
@@ -25,9 +26,11 @@ export function LookSettings(): React.JSX.Element {
 export function QualitySettings(): React.JSX.Element {
   const quality = useSystem((state) => state.settings.quality)
   const update = useSystem((state) => state.updateSettings)
+  const drawn = useQuality()
   return (
     <Group>
-      <Choices label="Quality" options={RENDER_QUALITIES} value={quality} onChange={(next) => void update({ quality: next })} />
+      <Choices label="Quality" options={QUALITY_CHOICES} value={quality} onChange={(next) => void update({ quality: next })} />
+      {quality === 'auto' && <p role="status">On this computer JAY picked {drawn.name}.</p>}
       <p className="text-sm text-mute">
         For everything JAY draws in 3D: Studio, CAD, Physics, Forge and the asset previews. It changes only the picture. Your models, simulations and exported files stay the
         same.

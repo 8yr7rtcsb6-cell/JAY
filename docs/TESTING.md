@@ -1,6 +1,6 @@
 # What is tested, and what isn't
 
-JAY Mark I, version 0.2.2, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
+JAY Mark I, version 0.3.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
 
 ## Simulated, not real
 
@@ -23,10 +23,11 @@ JAY Mark I, version 0.2.2, public beta. Everything here was checked by automatic
 ## Never tried
 
 - **The Windows and ARM Linux versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
-- **Most of the macOS version.** One person has started versions 0.2.0 and 0.2.1 on a Mac, signed in and connected a Gemini key. Asking Gemini something failed there, and version 0.2.2 has a possible cure that nobody has tried on a Mac yet. Nothing else was tried there
+- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and version 0.3.0 not at all
+- **How fast it is on a Mac, on Windows or with a graphics card.** All times in the release notes are from the one test computer. Following hands with the graphics card worked there only with a slow imitation of one
 - **The `.rpm` package,** and any Linux other than Ubuntu 24.04
 - **A normal Ubuntu desktop.** It limits sandboxes more than the test container did. The `.deb` brings a rule for that, which was installed but never put to the test
-- **A real camera, microphone, loudspeaker or graphics card.** The camera and hand tracking were tried with recorded pictures, speech with recorded and computer-made voices
+- **A real microphone, loudspeaker or graphics card,** and a real camera outside of that one Mac. The camera and hand tracking were tried with recorded pictures, speech with recorded and computer-made voices
 - **Paid AI services with a real key.** Claude, ChatGPT, Gemini, Grok, DeepSeek, Mistral, Groq and OpenRouter were tried against stand-ins that answer as their documentation says
 - **Signing in from a second physical computer.** The server is online and was used over the internet, but always from the one test computer, with separate installations and browsers in the place of other computers
 - **The web page at its final address.** It ran on the test computer, against the real server and in Cloudflare's own program for trying pages. Nobody has put it online yet
@@ -45,7 +46,7 @@ JAY Mark I, version 0.2.2, public beta. Everything here was checked by automatic
 - Modes, limits, the council, cancelling, and connections that fail halfway
 - Everything without internet, and local-only mode: no connection left the computer
 - Speech recognition with Whisper, voices with Piper, and “Hey JAY”, with recorded and computer-made speech
-- Hand tracking on photos and renderings. Without a graphics card it managed 8 pictures a second
+- Hand tracking on photos and renderings. Without a graphics card it managed about 14 pictures a second
 - Camera controls and the permission for every picture, with an artificial camera
 - FreeCAD 26.3, Blender 4.0 and OrcaSlicer on Linux
 - Skills in their sandbox, with packages from the real npm

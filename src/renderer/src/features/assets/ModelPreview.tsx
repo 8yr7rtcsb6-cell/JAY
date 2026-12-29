@@ -5,6 +5,7 @@ import type { Asset } from '@shared/assets'
 import { pixelRatio, quality } from '@/lib/look'
 import { assemble, lights, lookAt } from '@/lib/models/preview'
 import { useAssets } from '@/stores/assets'
+import { trustShaders } from '@/lib/webgl'
 
 /** A model to turn around with the mouse. It draws only while something moves. */
 export function ModelPreview({ asset }: { asset: Asset }): React.JSX.Element {
@@ -20,6 +21,7 @@ export function ModelPreview({ asset }: { asset: Asset }): React.JSX.Element {
     const canvas = canvasRef.current
     if (!canvas || !model) return
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: quality().smooth })
+    trustShaders(renderer)
     renderer.toneMapping = NeutralToneMapping
     renderer.setPixelRatio(pixelRatio())
     const camera = new PerspectiveCamera(35, canvas.clientWidth / canvas.clientHeight)

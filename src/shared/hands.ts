@@ -45,6 +45,8 @@ export interface HandSettings {
   detection: number
   /** How sure it has to be to keep following a hand, 0 to 1. */
   tracking: number
+  /** Runs the model on the graphics card. Much faster on many computers, but local AI models may want it for themselves. */
+  card: boolean
   gestures: GestureSettings
   /** Null uses typical values. */
   calibration: HandCalibration | null

@@ -18,10 +18,16 @@ const LOOKS: Record<CoreMode, CoreLook> = {
 }
 const LOOK_KEYS = ['speed', 'energy', 'glow', 'listening', 'thinking', 'speaking'] as const
 
+/** Without a key or the mouse for this long, probably nobody is looking. */
+const AWAY_MS = 60_000
 /** Milliseconds between two pictures while nothing happens. The slow drift looks the same, for a fraction of the work. */
-const REST_MS = { focused: 1000 / 30, elsewhere: 1000 / 15 }
-/** Timers and screens are never exact, so a picture may come this much early. */
-const EARLY_MS = 4
+const REST_MS = { focused: 1000 / 24, elsewhere: 1000 / 10 }
+/** About half a frame of a usual screen, which the wait for the next one adds. */
+const FRAME_MS = 8
+/** A still picture only has to notice that something changed. */
+const STILL_MS = 200
+/** More pixels than this can't be seen in something this soft. */
+const MOST_PIXELS = 2
 
 /** Stands in for a live voice when the user prefers less motion. */
 const CALM_TRACE = Array.from({ length: TRACE_LENGTH }, (_, index) => (index % 6 === 0 ? 0.45 : 0.12))
@@ -57,14 +63,24 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
     }
     let previous = performance.now()
     let request = 0
+    let timer = 0
+    let touched = previous
+    const onTouch = (): void => void (touched = performance.now())
+    window.addEventListener('pointermove', onTouch, { passive: true })
+    window.addEventListener('keydown', onTouch)
+    let size = canvas.clientWidth
+    const observer = new ResizeObserver(() => (size = canvas.clientWidth))
+    observer.observe(canvas)
     /** What the last still picture showed. */
     let shown = ''
 
     const draw = (now: number): void => {
-      request = requestAnimationFrame(draw)
       const still = isCalm()
       const atRest = (modeRef.current === 'idle' || modeRef.current === 'offline') && frame.pulse < 0.01 && Math.abs(LOOKS[modeRef.current].glow - frame.glow) < 0.01
-      if (atRest && now - previous < REST_MS[document.hasFocus() ? 'focused' : 'elsewhere'] - EARLY_MS) return
+      // At rest a timer waits, because asking for every frame wakes the whole computer up to 120 times a second.
+      const pause = still ? STILL_MS : atRest ? REST_MS[document.hasFocus() && now - touched < AWAY_MS ? 'focused' : 'elsewhere'] : 0
+      if (pause) timer = window.setTimeout(() => (request = requestAnimationFrame(draw)), pause - FRAME_MS)
+      else request = requestAnimationFrame(draw)
       const seconds = Math.min((now - previous) / 1000, 0.1)
       previous = now
       const ease = still ? 1 : 1 - Math.exp(-seconds * 3.5)
@@ -93,8 +109,7 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
         }
       }
 
-      const scale = devicePixelRatio
-      const size = canvas.clientWidth
+      const scale = Math.min(MOST_PIXELS, devicePixelRatio)
       const pixels = Math.round(size * scale)
       const colours = readCoreColours()
       if (still) {
@@ -117,6 +132,10 @@ export function AiCore({ mode }: { mode: CoreMode }): React.JSX.Element {
 
     return () => {
       cancelAnimationFrame(request)
+      clearTimeout(timer)
+      observer.disconnect()
+      window.removeEventListener('pointermove', onTouch)
+      window.removeEventListener('keydown', onTouch)
       unsubscribe()
     }
   }, [])

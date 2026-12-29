@@ -1,6 +1,6 @@
 import { CAMERA_RESOLUTIONS, isPicture, MAX_PICTURES } from '@shared/camera'
 import { CONFIDENCE_RANGE, PALM_ACTIONS, TURN_SPEED_RANGE, type GestureSettings, type HandCalibration, type HandSettings } from '@shared/hands'
-import { RENDER_QUALITIES, TEXT_SIZES, THEMES, type LookSettings } from '@shared/look'
+import { QUALITY_CHOICES, TEXT_SIZES, THEMES, type LookSettings } from '@shared/look'
 import { HUMOURS, LENGTHS, MANNERS, PERSONALITY_LIMITS, type Personality } from '@shared/personality'
 import { COLLECTION_NAMES } from '../services/collections'
 import { cleanShortcuts } from '@shared/shortcuts'
@@ -245,6 +245,7 @@ function parseHandSettings(value: Record<string, unknown>): HandSettings {
     sensitivity: within(value['sensitivity'], 0, 1, usual.sensitivity),
     detection: within(value['detection'], min, max, usual.detection),
     tracking: within(value['tracking'], min, max, usual.tracking),
+    card: typeof value['card'] === 'boolean' ? value['card'] : usual.card,
     gestures: parseGestures(value['gestures']),
     calibration: parseHandCalibration(value['calibration'])
   }
@@ -270,7 +271,7 @@ export function parseSettingsPatch(value: unknown): Partial<Settings> {
   }
   if (isRecord(value['personality'])) patch.personality = parsePersonality(value['personality'])
   if (isRecord(value['look'])) patch.look = parseLook(value['look'])
-  const quality = RENDER_QUALITIES.find(({ id }) => id === value['quality'])
+  const quality = QUALITY_CHOICES.find(({ id }) => id === value['quality'])
   if (quality) patch.quality = quality.id
   const copy = value['cloudCopy']
   if (isRecord(copy) && Array.isArray(copy['kinds'])) {

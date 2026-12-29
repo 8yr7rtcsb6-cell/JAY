@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
-import { RENDER_QUALITIES, TEXT_SIZES, type LookSettings } from '@shared/look'
+import { RENDER_QUALITIES, TEXT_SIZES, type DrawnQuality, type LookSettings, type RenderQuality } from '@shared/look'
 import type { Lighting } from '@shared/scene'
 import { useSystem } from '@/stores/system'
+import { qualityFor } from './computer'
 import { forgetCoreColours } from './coreColours'
+import { graphics } from './webgl'
 
 export { readCoreColours } from './coreColours'
 
@@ -11,8 +13,9 @@ type Quality = (typeof RENDER_QUALITIES)[number]
 /** A colour of the theme, as `styles/index.css` has it. */
 export const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim()
 
-/** Whether the system or the user wants less motion. */
-export const isCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || useSystem.getState().settings.look.calm
+let motion: MediaQueryList | null = null
+/** Whether the system or the user wants less motion. Asked for in every frame. */
+export const isCalm = (): boolean => (motion ??= matchMedia('(prefers-reduced-motion: reduce)')).matches || useSystem.getState().settings.look.calm
 
 export function applyLook({ theme, textSize, calm }: LookSettings): void {
   const { dataset, style } = document.documentElement
@@ -30,7 +33,13 @@ export function watchLook(): () => void {
   })
 }
 
-const qualityOf = (id: string): Quality => RENDER_QUALITIES.find((entry) => entry.id === id) ?? RENDER_QUALITIES[1]
+let fitting: DrawnQuality | null = null
+const fits = (): DrawnQuality =>
+  (fitting ??= qualityFor({ renderer: graphics().renderer, threads: navigator.hardwareConcurrency, memoryGb: 'deviceMemory' in navigator ? Number(navigator.deviceMemory) : undefined }))
+const qualityOf = (id: RenderQuality): Quality => {
+  const drawn = id === 'auto' ? fits() : id
+  return RENDER_QUALITIES.find((entry) => entry.id === drawn) ?? RENDER_QUALITIES[1]
+}
 export const quality = (): Quality => qualityOf(useSystem.getState().settings.quality)
 export const useQuality = (): Quality => useSystem((state) => qualityOf(state.settings.quality))
 

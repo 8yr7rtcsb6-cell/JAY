@@ -9,7 +9,7 @@ import { Surroundings } from '@/features/stage/Surroundings'
 import { childrenOf } from '@/features/stage/tree'
 import { CONTENT, START_VIEW, ViewControls, type ViewHandle } from '@/features/stage/ViewControls'
 import { rootOf } from '@/lib/physics/plan'
-import { hasWebGl } from '@/lib/webgl'
+import { hasWebGl, trustShaders } from '@/lib/webgl'
 import { usePhysics } from '@/stores/physics'
 import { useStudio } from '@/stores/studio'
 import { Overlays } from './Overlays'
@@ -103,6 +103,7 @@ export function PhysicsCanvas({ ref, covered }: Props): React.JSX.Element {
         frameloop="demand"
         shadows={sun > 0 && 'percentage'}
         dpr={[...pixels]}
+        onCreated={({ gl }) => trustShaders(gl)}
         gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
         camera={{ fov: 40, near: 1, far: 8000, position: START_VIEW.position }}
         resize={{ scroll: false, debounce: 0 }}

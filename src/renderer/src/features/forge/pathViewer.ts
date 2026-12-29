@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Machine, ToolPath } from '@shared/forge'
 import { pixelRatio, quality, token } from '@/lib/look'
 import { layerAt, lastUpTo, type PathPlace } from '@/lib/toolPath'
+import { trustShaders } from '@/lib/webgl'
 
 export interface PathViewer {
   show: (path: ToolPath | null, machine: Pick<Machine, 'kind' | 'size'>) => void
@@ -46,6 +47,7 @@ function entriesUpTo(index: Uint32Array, point: number): number {
 /** The path of the tool inside the machine, as far as it has come. */
 export function createPathViewer(canvas: HTMLCanvasElement): PathViewer {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: quality().smooth })
+  trustShaders(renderer)
   renderer.setPixelRatio(pixelRatio())
   const camera = new PerspectiveCamera(35, 1, 1, 10_000)
   camera.up.set(0, 0, 1)

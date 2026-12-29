@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.2.2, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.3.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 
@@ -51,7 +51,7 @@ JAY Mark I, version 0.2.2, public beta. JAY tries to say what went wrong and wha
 ## 3D
 
 - **A file is refused:** JAY says why. The limits are 200 MB and 2 million triangles. Simplify the model first, for example in Blender
-- **It is slow:** choose **Fast** under **Settings → 3D quality**. Models above about 500,000 triangles need a real graphics card
+- **It is slow:** choose **Automatic** or **Fast** under **Settings → 3D quality**. Models above about 500,000 triangles need a real graphics card
 - **A model has the wrong size:** STL, OBJ and PLY don't say their unit. Correct it in the details of the model
 - **CAD is grey:** install FreeCAD, or pick it under **Settings → Engineering**
 

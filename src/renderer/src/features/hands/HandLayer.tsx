@@ -25,7 +25,7 @@ export function HandLayer({ videoRef, use, whole }: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const trackerRef = useRef<Tracker | null>(null)
   const live = useVision((state) => state.live)
-  const { enabled, control, skeleton, detection, tracking } = useSystem((state) => state.settings.hands)
+  const { enabled, control, skeleton, detection, tracking, card } = useSystem((state) => state.settings.hands)
   const mirrored = useSystem((state) => state.settings.cameraMirrored)
   // In the 3D workspace, hands that control nothing are only worth following to draw them.
   const wanted = use === 'show' ? enabled : use === 'control' && (control || (enabled && skeleton))
@@ -36,7 +36,7 @@ export function HandLayer({ videoRef, use, whole }: Props): React.JSX.Element {
     if (!running || !video) return
     const { begin, ready, receive, fail, end } = useHands.getState()
     begin()
-    trackerRef.current = startTracker(video, useSystem.getState().settings.hands, {
+    trackerRef.current = startTracker(video, { ...useSystem.getState().settings.hands, card }, {
       onReady: ready,
       onHands: (hands, at) => receive(hands, at, video.videoWidth / (video.videoHeight || 1)),
       onError: (error) => {
@@ -49,7 +49,7 @@ export function HandLayer({ videoRef, use, whole }: Props): React.JSX.Element {
       trackerRef.current = null
       if (useHands.getState().status) end()
     }
-  }, [running, videoRef])
+  }, [running, card, videoRef])
 
   useEffect(() => trackerRef.current?.setConfidence({ detection, tracking }), [detection, tracking])
 

@@ -2,8 +2,8 @@ import { HandLandmarker, type HandLandmarkerResult } from '@mediapipe/tasks-visi
 import type { Confidence, FromWorker, Side, ToWorker, TrackedHand } from './types'
 
 /**
- * Runs MediaPipe away from the interface, which would stutter otherwise. It uses the processor,
- * because the graphics card is busy with the AI models.
+ * Runs MediaPipe away from the interface, which would stutter otherwise. It uses the processor
+ * unless the user wants the graphics card, which is usually busy with the AI models.
  */
 
 const send = (message: FromWorker): void => self.postMessage(message)
@@ -34,15 +34,22 @@ let landmarker: HandLandmarker | undefined
 
 async function receive(message: ToWorker): Promise<void> {
   if (message.type === 'start') {
-    landmarker = await HandLandmarker.createFromOptions(
-      { wasmLoaderPath: message.loader, wasmBinaryPath: message.wasm },
-      {
-        baseOptions: { modelAssetPath: message.model, delegate: 'CPU' },
-        runningMode: 'VIDEO',
-        numHands: 2,
-        ...toOptions(message.confidence)
-      }
-    )
+    const create = (delegate: 'CPU' | 'GPU'): Promise<HandLandmarker> =>
+      HandLandmarker.createFromOptions(
+        { wasmLoaderPath: message.loader, wasmBinaryPath: message.wasm },
+        {
+          baseOptions: { modelAssetPath: message.model, delegate },
+          runningMode: 'VIDEO',
+          numHands: 2,
+          ...toOptions(message.confidence)
+        }
+      )
+    landmarker = message.card
+      ? await create('GPU').catch((error: unknown) => {
+          console.warn('The graphics card can’t follow hands here, so the processor does', error)
+          return create('CPU')
+        })
+      : await create('CPU')
     return send({ type: 'ready' })
   }
   if (message.type === 'confidence') return void (await landmarker?.setOptions(toOptions(message.confidence)))

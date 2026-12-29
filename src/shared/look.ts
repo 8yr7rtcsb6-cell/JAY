@@ -38,4 +38,10 @@ export const RENDER_QUALITIES = [
   sun: number
   lamp: number
 }[]
-export type RenderQuality = (typeof RENDER_QUALITIES)[number]['id']
+export type DrawnQuality = (typeof RENDER_QUALITIES)[number]['id']
+
+export const QUALITY_CHOICES = [
+  { id: 'auto', name: 'Automatic', about: 'JAY looks at the graphics card, processor and memory, and picks Fast or Balanced.' },
+  ...RENDER_QUALITIES
+] as const
+export type RenderQuality = (typeof QUALITY_CHOICES)[number]['id']

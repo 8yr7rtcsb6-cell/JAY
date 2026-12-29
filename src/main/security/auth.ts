@@ -294,10 +294,11 @@ export function createAuth({ root, registry, device, log, keys, now, open, flush
           counterOf('password', email), account,
           async () => {
             if (!account) return keys.pretend(password).then(() => null)
-            if (!(await keys.verify(password, account.hash))) return null
+            // The right password opens the lock, which proves it. The hash only has to tell a wrong one from a damaged file.
             const opened = await keys.openWithPassword(account.locks.password, account.id, password)
-            if (!opened) throw new AuthError('The files of this account were changed or damaged, so your password no longer opens it. Your recovery code may still do.')
-            return opened
+            if (opened) return opened
+            if (!(await keys.verify(password, account.hash))) return null
+            throw new AuthError('The files of this account were changed or damaged, so your password no longer opens it. Your recovery code may still do.')
           },
           account ? 'sign-in-failed' : 'sign-in-unknown', WRONG
         )

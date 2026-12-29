@@ -9,10 +9,14 @@ const renderer = resolve(import.meta.dirname, 'src/renderer/src')
 const build = { sourcemap: 'hidden' } as const
 
 export default defineConfig({
-  main: { build, resolve: { alias: { '@shared': shared } } },
+  main: {
+    // Many small files that would be opened one by one at every start.
+    build: { ...build, externalizeDeps: { exclude: ['semver'] } }, resolve: { alias: { '@shared': shared } }
+  },
   preload: { build, resolve: { alias: { '@shared': shared } } },
   renderer: {
-    build,
+    // Smaller files are read and compiled faster, most of all from a slow disk or past a virus scanner.
+    build: { ...build, minify: true },
     worker: { format: 'es' },
     resolve: { alias: { '@shared': shared, '@': renderer } },
     plugins: [react(), tailwindcss()]

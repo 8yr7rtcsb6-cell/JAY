@@ -19,12 +19,15 @@ interface Listener {
 }
 
 /** Follows the hands in a playing video. Pictures stay in memory and are dropped once looked at. */
-export function startTracker(video: HTMLVideoElement, confidence: Confidence, listener: Listener): Tracker {
+export function startTracker(video: HTMLVideoElement, { card, ...confidence }: Confidence & { card: boolean }, listener: Listener): Tracker {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const send = (message: ToWorker, transfer: Transferable[] = []): void => worker.postMessage(message, transfer)
   const absolute = (url: string): string => new URL(url, document.baseURI).href
   let stopped = false
   let waiting = 0
+  /** Whether the camera delivered a picture nobody has looked at yet, and whether the worker has nothing to do. */
+  let isFresh = false
+  let isIdle = false
 
   const fail = (error: unknown): void => {
     if (stopped) return
@@ -32,12 +35,24 @@ export function startTracker(video: HTMLVideoElement, confidence: Confidence, li
     listener.onError(error)
   }
   // One picture at a time. A slow computer then skips some instead of falling behind.
+  // It takes the newest one right away, instead of waiting for the camera again after each.
   const next = (): void => {
-    if (!stopped) waiting = video.requestVideoFrameCallback(() => void look())
+    isIdle = true
+    if (isFresh) void look()
+  }
+  const watch = (): void => {
+    waiting = video.requestVideoFrameCallback(() => {
+      watch()
+      isFresh = true
+      if (isIdle) void look()
+    })
   }
   const look = async (): Promise<void> => {
     const { videoWidth, videoHeight } = video
-    if (!videoWidth) return next()
+    if (stopped) return
+    isFresh = false
+    if (!videoWidth) return
+    isIdle = false
     try {
       const width = Math.min(FRAME_WIDTH, videoWidth)
       const at = performance.now()
@@ -58,6 +73,7 @@ export function startTracker(video: HTMLVideoElement, confidence: Confidence, li
     worker.terminate()
   }
 
+  watch()
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
     if (stopped) return
     if (data.type === 'error') return fail(data.message)
@@ -71,7 +87,8 @@ export function startTracker(video: HTMLVideoElement, confidence: Confidence, li
     loader: absolute(loaderUrl),
     wasm: absolute(wasmUrl),
     model: absolute(modelUrl),
-    confidence
+    confidence,
+    card
   })
 
   return { setConfidence: (next) => send({ type: 'confidence', confidence: next }), stop }

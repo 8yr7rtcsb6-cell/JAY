@@ -343,6 +343,35 @@ describe('guessing', () => {
     for (let turn = 0; turn < 230; turn++) await expect(auth.signIn({ email: `nobody${turn}@example.com`, password: 'wrong' })).rejects.toThrow()
     await expect(auth.signIn(ADA)).rejects.toThrow('Too many wrong tries')
   })
+  it('does the same work for a wrong password as for an unknown email, and half of it for the right one', async () => {
+    const { auth } = await two()
+    const open = vi.spyOn(keys, 'openWithPassword')
+    const verify = vi.spyOn(keys, 'verify')
+    await auth.signIn(ADA)
+    expect([open.mock.calls.length, verify.mock.calls.length]).toEqual([1, 0])
+    await auth.signOut()
+    await guess(auth, ADA.email).catch(() => undefined)
+    expect([open.mock.calls.length, verify.mock.calls.length]).toEqual([2, 1])
+    open.mockRestore()
+    verify.mockRestore()
+    // The slow part is counted in time, with a cost that can be measured.
+    const real = createKeys({ memory: 16_384, rounds: 2 })
+    const hash = await real.hash('pw')
+    const lock = await real.lockWithPassword(newKey(), 'x', 'pw')
+    const time = async (work: () => Promise<unknown>): Promise<number> => {
+      const runs: number[] = []
+      for (let turn = 0; turn < 5; turn++) {
+        const from = performance.now()
+        await work()
+        runs.push(performance.now() - from)
+      }
+      return Math.min(...runs)
+    }
+    const known = await time(async () => [await real.openWithPassword(lock, 'x', 'no'), await real.verify('no', hash)])
+    const unknown = await time(() => real.pretend('no'))
+    expect(unknown / known).toBeGreaterThan(0.6)
+    expect(unknown / known).toBeLessThan(1.6)
+  })
   it('can’t find out which emails have an account', async () => {
     const { auth } = await two()
     const pretend = vi.spyOn(keys, 'pretend')

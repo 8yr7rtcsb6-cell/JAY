@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
     sensitivity: 0.5,
     detection: 0.5,
     tracking: 0.5,
+    card: false,
     gestures: { turn: true, resize: true, highlight: true, turnSpeed: 1, use: 'both', palm: 'nothing' },
     calibration: null
   },
@@ -44,7 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   allowMicrophone: true,
   personality: { manner: 'jay', humour: 'some', length: 'fitting', callMe: '', wishes: '' },
   look: { theme: 'midnight', textSize: 'normal', calm: false },
-  quality: 'balanced',
+  quality: 'auto',
   shortcuts: {},
   setupDone: false,
   council: { seats: {}, chair: '' }

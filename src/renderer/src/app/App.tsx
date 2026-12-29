@@ -1,24 +1,13 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import type { Recovery } from '@shared/library'
-import { SetupWizard } from '@/features/setup/SetupWizard'
 import { shortcutOf } from '@/lib/keys'
+import { onDemand, prepareQuietly } from '@/lib/onDemand'
 import { watchLook } from '@/lib/look'
 import { watchCloudCopy } from '@/stores/cloudCopy'
 import { SplitView } from '@/components/SplitView'
 import { TitleBar } from '@/components/TitleBar'
-import { AdminView } from '@/features/admin/AdminView'
-import { AssetsView } from '@/features/assets/AssetsView'
-import { CadView } from '@/features/cad/CadView'
-import { ConnectionsView } from '@/features/connections/ConnectionsView'
-import { CouncilView } from '@/features/council/CouncilView'
-import { ForgeView } from '@/features/forge/ForgeView'
 import { JayPanel } from '@/features/jay/JayPanel'
-import { MemoryView } from '@/features/memory/MemoryView'
-import { PhysicsView } from '@/features/physics/PhysicsView'
-import { ProjectsView } from '@/features/projects/ProjectsView'
-import { SecurityView } from '@/features/security/SecurityView'
-import { SettingsView } from '@/features/settings/SettingsView'
 import { Stage } from '@/features/stage/Stage'
 import { flushPersist, startPersist } from '@/lib/persist'
 import { watchPictures } from '@/lib/pictures'
@@ -40,16 +29,35 @@ import { useSystem } from '@/stores/system'
 import { useUi } from '@/stores/ui'
 import { useVoice } from '@/stores/voice'
 import { useVoiceFiles } from '@/stores/voiceFiles'
-import { ComputerView } from '@/features/computer/ComputerView'
 import { useComputer } from '@/stores/computer'
-import { SkillsView } from '@/features/skills/SkillsView'
 import { useSkills } from '@/stores/skills'
-import { UltronView } from '@/features/ultron/UltronView'
 import { useUltron } from '@/stores/ultron'
 import { Boundary } from '@/components/Boundary'
 import { AppNotice } from './AppNotice'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SECTIONS, type SectionId } from './sections'
+
+/** Each section is loaded when it is first opened, so that JAY starts quickly. */
+const AdminView = onDemand(async () => (await import('@/features/admin/AdminView')).AdminView)
+const AssetsView = onDemand(async () => (await import('@/features/assets/AssetsView')).AssetsView)
+const CadView = onDemand(async () => (await import('@/features/cad/CadView')).CadView)
+const ConnectionsView = onDemand(async () => (await import('@/features/connections/ConnectionsView')).ConnectionsView)
+const CouncilView = onDemand(async () => (await import('@/features/council/CouncilView')).CouncilView)
+const ForgeView = onDemand(async () => (await import('@/features/forge/ForgeView')).ForgeView)
+const MemoryView = onDemand(async () => (await import('@/features/memory/MemoryView')).MemoryView)
+const PhysicsView = onDemand(async () => (await import('@/features/physics/PhysicsView')).PhysicsView)
+const ProjectsView = onDemand(async () => (await import('@/features/projects/ProjectsView')).ProjectsView)
+const SecurityView = onDemand(async () => (await import('@/features/security/SecurityView')).SecurityView)
+const SettingsView = onDemand(async () => (await import('@/features/settings/SettingsView')).SettingsView)
+const ComputerView = onDemand(async () => (await import('@/features/computer/ComputerView')).ComputerView)
+const SkillsView = onDemand(async () => (await import('@/features/skills/SkillsView')).SkillsView)
+const UltronView = onDemand(async () => (await import('@/features/ultron/UltronView')).UltronView)
+const SetupWizard = onDemand(async () => (await import('@/features/setup/SetupWizard')).SetupWizard)
+
+const PREPARED = [AdminView, AssetsView, CadView, ConnectionsView, CouncilView, ForgeView, MemoryView, PhysicsView, ProjectsView, SecurityView, SettingsView, ComputerView, SkillsView, UltronView]
+
+/** Three views of one stage. It stays when switching between them, because building the 3D workspace takes a while. */
+const STAGES: ReadonlySet<SectionId> = new Set<SectionId>(['dashboard', 'vision', 'studio'])
 
 const TELEMETRY_INTERVAL_MS = 2000
 const CONNECTIONS_INTERVAL_MS = 5000
@@ -63,33 +71,33 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
     case 'studio':
       return <Stage view={section} />
     case 'forge':
-      return <ForgeView />
+      return <ForgeView.View />
     case 'cad':
-      return <CadView />
+      return <CadView.View />
     case 'physics':
-      return <PhysicsView />
+      return <PhysicsView.View />
     case 'council':
-      return <CouncilView />
+      return <CouncilView.View />
     case 'projects':
-      return <ProjectsView />
+      return <ProjectsView.View />
     case 'assets':
-      return <AssetsView />
+      return <AssetsView.View />
     case 'computer':
-      return <ComputerView />
+      return <ComputerView.View />
     case 'skills':
-      return <SkillsView />
+      return <SkillsView.View />
     case 'memory':
-      return <MemoryView />
+      return <MemoryView.View />
     case 'connections':
-      return <ConnectionsView />
+      return <ConnectionsView.View />
     case 'security':
-      return <SecurityView />
+      return <SecurityView.View />
     case 'admin':
-      return <AdminView onChange={() => void useAdmin.getState().load()} />
+      return <AdminView.View onChange={() => void useAdmin.getState().load()} />
     case 'ultron':
-      return <UltronView />
+      return <UltronView.View />
     case 'settings':
-      return <SettingsView />
+      return <SettingsView.View />
   }
 }
 
@@ -195,7 +203,7 @@ export function App(): React.JSX.Element | null {
   }, [])
   useEffect(() => {
     if (status !== 'ready') return
-    const stop = [watchSession(), watchPictures(), watchCloudCopy()]
+    const stop = [watchSession(), watchPictures(), watchCloudCopy(), prepareQuietly(PREPARED)]
     return () => stop.forEach((end) => end())
   }, [status])
   usePolling(refreshTelemetry, TELEMETRY_INTERVAL_MS)
@@ -218,7 +226,7 @@ export function App(): React.JSX.Element | null {
       <AppNotice />
       <main className="relative min-h-0">
         {recovery && <RecoveryNotice recovery={recovery} onClose={() => setRecovery(null)} />}
-        {!setupDone && <SetupWizard />}
+        {!setupDone && <SetupWizard.View />}
         <div inert={!setupDone} className="h-full">
           <SplitView
             value={split}
@@ -226,7 +234,7 @@ export function App(): React.JSX.Element | null {
             onChange={(next) => void updateSettings({ split: next })}
             left={
               <div className="h-full pb-5 pl-5">
-                <Boundary key={section}>
+                <Boundary key={STAGES.has(section) ? 'stage' : section}>
                   <SectionView section={section} />
                 </Boundary>
               </div>

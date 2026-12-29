@@ -48,7 +48,7 @@ export interface Confidence {
 }
 
 export type ToWorker =
-  | { type: 'start'; loader: string; wasm: string; model: string; confidence: Confidence }
+  | { type: 'start'; loader: string; wasm: string; model: string; confidence: Confidence; card: boolean }
   | { type: 'confidence'; confidence: Confidence }
   | { type: 'frame'; frame: ImageBitmap; at: number }
 
