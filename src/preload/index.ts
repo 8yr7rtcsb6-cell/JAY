@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type JayApi } from '@shared/ipc'
+import type { UpdateView } from '@shared/update'
 import type { ComputerEvent } from '@shared/computer'
 import type { SkillsEvent } from '@shared/skills'
 import type { CouncilEvent } from '@shared/council'
@@ -162,6 +163,13 @@ const api: JayApi = {
     signOut: () => ipcRenderer.invoke(IPC.copySignOut),
     sync: () => ipcRenderer.invoke(IPC.copySync),
     erase: () => ipcRenderer.invoke(IPC.copyErase)
+  },
+  update: {
+    state: () => ipcRenderer.invoke(IPC.updateState),
+    look: () => ipcRenderer.invoke(IPC.updateLook),
+    install: () => ipcRenderer.invoke(IPC.updateInstall),
+    seen: () => ipcRenderer.invoke(IPC.updateSeen),
+    onEvent: (listener) => subscribe<UpdateView>(IPC.updateEvent, listener)
   },
   ultron: {
     fault: (report) => ipcRenderer.send(IPC.ultronFault, report),

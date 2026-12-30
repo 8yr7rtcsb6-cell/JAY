@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { RELEASE } from '@shared/about'
 import { CodeBlock } from '@/components/CodeBlock'
 import { Icon } from '@/components/Icon'
+import { Updates } from './Updates'
 import { anchorOf, DOCS, isDoc, readDoc, type DocFile } from '@/lib/docs'
 
 const plugins = [remarkGfm]
@@ -74,6 +75,7 @@ export function About(): React.JSX.Element {
           Version {RELEASE.version}, {RELEASE.stage.toLowerCase()}
         </p>
       </section>
+      <Updates />
       <section aria-label="Before you rely on it" className="space-y-2 border-l-2 border-amber pl-4">
         <p className="font-medium">This is a test version.</p>
         <p className="text-mute">JAY has never been connected to a physical machine. The machines you can add without an address are simulated, and Physics is for learning, not an engineering analysis.</p>

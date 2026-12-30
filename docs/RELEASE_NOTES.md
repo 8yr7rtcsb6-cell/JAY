@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.4.0
+# JAY Mark I — Version 0.5.0
 
 Public beta, December 2026. There are four plans. Community is free. Maker and Professional are free too, until JAY's owner starts taking payments.
 
@@ -24,9 +24,16 @@ The [user manual](USER_MANUAL.md) has the details.
 - **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
 - **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
 - **Nobody has signed in from a second physical computer yet.** The server is online and works over the internet, but it was only used from one computer
-- **It doesn't update itself**
+- **Updating itself was tried on Linux only.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.5.0
+
+- **JAY updates itself.** It looks for a new version twice a day and fetches only what changed, usually a few MB instead of 160. You press **Restart and update** when it suits you. If a new version doesn't start, JAY goes back to the one before by itself
+- **Four plans:** Community, Maker, Professional and Enterprise. JAY's administrator can give any of them to anyone
+- **Payments through Stripe,** for when JAY's owner starts them. Until then a plan costs nothing
+- **Plans above Community belong to an online account now,** which is free to make. If you used JAY without one, sign in or make one and pick your plan again. Everything you made stays, and opens on every plan
 
 ## New in 0.4.0
 

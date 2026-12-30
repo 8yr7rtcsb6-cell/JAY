@@ -1,17 +1,17 @@
 # Installation
 
-JAY Mark I, version 0.4.0, public beta.
+JAY Mark I, version 0.5.0, public beta.
 
 ## Which file do I need?
 
 | Your computer | File |
 |---|---|
-| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.4.0-win-x64.exe` |
-| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.4.0-mac-arm64.zip` |
-| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.4.0-mac-x64.zip` |
-| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.4.0-linux-amd64.deb` |
-| Fedora, openSUSE | `JAY-Mark-I-0.4.0-linux-x86_64.rpm` |
-| Another 64-bit Linux | `JAY-Mark-I-0.4.0-linux-x64.tar.gz` |
+| Windows 10 or 11, 64-bit | `JAY-Mark-I-0.5.0-win-x64.exe` |
+| Mac with an Apple chip (M1 or newer), macOS 13 or newer | `JAY-Mark-I-0.5.0-mac-arm64.zip` |
+| Mac with an Intel chip, macOS 13 or newer | `JAY-Mark-I-0.5.0-mac-x64.zip` |
+| Ubuntu, Debian, Linux Mint | `JAY-Mark-I-0.5.0-linux-amd64.deb` |
+| Fedora, openSUSE | `JAY-Mark-I-0.5.0-linux-x86_64.rpm` |
+| Another 64-bit Linux | `JAY-Mark-I-0.5.0-linux-x64.tar.gz` |
 | Linux on a 64-bit ARM computer | the files with `arm64` or `aarch64` in their names |
 
 **These files are not signed.** Signing needs paid certificates that this beta doesn't have. Windows and macOS will warn you that they don't know who made JAY, and they are right to. Only continue if you trust where you got the file, and compare its checksum first.
@@ -33,13 +33,13 @@ JAY Mark I, version 0.4.0, public beta.
 Windows, in PowerShell:
 
 ```powershell
-Get-FileHash .\JAY-Mark-I-0.4.0-win-x64.exe
+Get-FileHash .\JAY-Mark-I-0.5.0-win-x64.exe
 ```
 
 macOS, in Terminal:
 
 ```bash
-shasum -a 256 JAY-Mark-I-0.4.0-mac-arm64.zip
+shasum -a 256 JAY-Mark-I-0.5.0-mac-arm64.zip
 ```
 
 Linux:
@@ -67,13 +67,13 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 **Ubuntu, Debian and Linux Mint.** In the folder with the file:
 
 ```bash
-sudo apt install ./JAY-Mark-I-0.4.0-linux-amd64.deb
+sudo apt install ./JAY-Mark-I-0.5.0-linux-amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./JAY-Mark-I-0.4.0-linux-x86_64.rpm
+sudo dnf install ./JAY-Mark-I-0.5.0-linux-x86_64.rpm
 ```
 
 Then start JAY from the menu, or with `jay`.
@@ -91,7 +91,14 @@ There is no AppImage. That format starts programs without their sandbox on some 
 
 ## Update
 
-Install the newer version over the old one. Your work stays. Save a full backup first under **Memory → Backups**. JAY doesn't look for updates by itself, because it contacts nobody without being asked.
+From version 0.5.0 on, JAY gets new versions by itself. When one is ready, a line at the top says so, and **Restart and update** puts it to use. Under **Settings → About and help** you can look right away, read what is new, or switch this off.
+
+- Only what changed is fetched, and only files signed with JAY's own key are used
+- The program you installed stays as it is. New versions lie in JAY's data folder, so they need no administrator rights, also on Linux
+- If a new version doesn't start twice in a row, JAY goes back to the one before
+- Now and then a version needs the installer, because it brings a newer Electron. JAY then says so and shows you where it is
+
+**From an older version, or by hand:** install the newer one over the old one. Your work stays. Save a full backup first under **Memory → Backups**.
 
 ## Remove JAY
 

@@ -266,7 +266,7 @@ export function parseSettingsPatch(value: unknown): Partial<Settings> {
   if (typeof split === 'number' && split > 0 && split < 1) patch.split = split
   const resolution = CAMERA_RESOLUTIONS.find(({ id }) => id === value['cameraResolution'])
   if (resolution) patch.cameraResolution = resolution.id
-  for (const key of ['cameraMirrored', 'shareMemories', 'recall', 'suggestMemories', 'localOnly', 'allowCamera', 'allowMicrophone', 'setupDone'] as const) {
+  for (const key of ['cameraMirrored', 'shareMemories', 'recall', 'suggestMemories', 'localOnly', 'autoUpdate', 'allowCamera', 'allowMicrophone', 'setupDone'] as const) {
     if (typeof value[key] === 'boolean') patch[key] = value[key]
   }
   if (isRecord(value['personality'])) patch.personality = parsePersonality(value['personality'])

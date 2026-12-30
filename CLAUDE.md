@@ -17,6 +17,7 @@ People can also connect paid services (Claude, ChatGPT, Gemini and others) with 
 - `npm run web`: serve that build on http://localhost:8788, with the same worker as online
 - `npm run licences`: write `docs/THIRD_PARTY.md` anew, after every change to the dependencies
 - `npm run package -- linux-x64 win32-x64`: build installers into `dist/`, after `npm run build`
+- `npm run release`: make the signed update for installed JAYs in `dist/release`, needs `JAY_UPDATE_KEY`
 
 Run `npm run build` and `npm test` before calling work finished. For visual changes, launch the app and look.
 JAY turns on Chromium's sandbox for every process, and that refuses to run as root. In a container, launch it as an ordinary user with `xvfb-run -a npm run dev`. Never add `--no-sandbox`.
@@ -24,14 +25,14 @@ JAY turns on Chromium's sandbox for every process, and that refuses to run as ro
 ## Principles
 
 1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. JAY opens with an account that can stay on one computer, is free and needs no internet. Cloud services are an optional extra.
-2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. JAY’s server is contacted only for an online account, and gets the library only after the user switches the cloud copy on. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
+2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own, next to GitHub, which is asked for a newer JAY twice a day while `autoUpdate` is on. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. JAY’s server is contacted only for an online account, and gets the library only after the user switches the cloud copy on. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
 3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
 4. **Few dependencies.** Prefer the platform or a small function to a new package.
 
 ## Architecture
 
 ```
-launcher/       Runs before JAY: counts starts, brings back a working version. Never built.
+launcher/       Runs before JAY: counts starts, picks the version, brings back a working one. Never built.
 src/shared/     Types, IPC contract, defaults. Imports nothing from the other folders.
 src/preload/    Exposes the JayApi contract as window.jay. No logic.
 src/main/       Node side.
@@ -52,6 +53,7 @@ src/main/       Node side.
   memory/       The library: SQLite, versions, backups, search, recall, export
   account/      The online account: signing in, the way in for both accounts (`portal.ts`), administration
   sync/         Talking to JAY's server, and merging the optional cloud copy
+  update/       Finding and fetching newer versions of JAY
   services/     JSON files, settings, checks for saved entries, system telemetry
   ipc/          Handler registration and input validation
 src/renderer/src/
@@ -412,7 +414,7 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 
 ### Releases
 
-This is **JAY Mark I, version 0.4.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.5.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
@@ -422,6 +424,19 @@ This is **JAY Mark I, version 0.4.0**, a public beta. The number is in `package.
 - **The Windows uninstaller** is taken out by `packaging/uninstaller/bin/wine`, which isn't Wine but electron-builder's own reader.
 - **Licence:** JAY is MIT, but the voices contain eSpeak NG, so installers are GPL-3.0 as a whole. Selling a closed version would mean replacing them first.
 - An installed JAY has no source, so ULTRON only watches and recovers there. Its data folder is `JAY`, that of a JAY from source `jay`.
+
+### Updates
+
+An installed JAY gets new versions of its own code without a new installer. `launcher/updates.cjs` decides what may run, `main/update/service.ts` looks and fetches, `scripts/release.mjs` makes them.
+
+- **The installed program never changes.** Fuses and the archive's checksum forbid it. A new version is a folder `<userData>/updates/<version>/out`, and the launcher loads that instead. Its packages still come from the archive: `launcher/modules.cjs` shows Node the way, in helper processes through `child.cjs`. Start those with `helper()` from `services/resources.ts`.
+- `PROGRAM` is where the running code lies, `app.getAppPath()` is always the installed program. `app.getVersion()` is the installed version, so use `RELEASE.version`.
+- **Signature first.** `update.json` is signed with Ed25519, and nothing in it is read before that is checked. The launcher checks it and the files of the main process and preload again at every start, `page.ts` checks the window's files when it serves them. The secret key is never in the repository. `source.json` holds the public one.
+- **`base`** (`scripts/base.mjs`) stands for what an update can't bring: Electron, packages, launcher, native files, builder settings. When it differs, JAY sends people to the installer. So a change to the launcher always needs a new installer.
+- **Going back:** two failed starts of a new version, three of one that worked before, or one changed file. A version that failed isn't offered again. A step added to `STEPS` in `memory/database.ts` can't be undone that way, because an older JAY refuses the newer library. Test such a release twice.
+- **Nothing is put to use without a click,** and Local-only mode stops it. The format of `update.json` is a contract with every JAY in use: only add to it.
+
+Tests: `update.test.ts`. For a real try, package with a key and address of your own in `source.json`, because Vitest doesn't show what the fuses do.
 
 ### Recipes
 
@@ -458,6 +473,7 @@ Everyone opens JAY with an account on this computer. The first one is the admini
 | `security/device.json` | The computer's key | The system's credential store, or file rights without one |
 | `ultron/problems.json`, `repairs.json` | What went wrong, and the repair history | The computer's key |
 | `ultron/versions/`, `backups/`, `launch.json` | Working builds, files from before a repair, counted starts | File rights. Kept builds are checked before use |
+| `updates/` | Newer versions of JAY | JAY's signature, checked at every start |
 | `security/state.json`, `log.json` | Policy, failed tries, the security log | The computer's key |
 | `voice/`, `cache/` | Downloaded models and slicer presets | Nothing: shared and public |
 

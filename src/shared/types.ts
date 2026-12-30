@@ -132,6 +132,8 @@ export interface Settings {
   suggestMemories: boolean
   /** Nothing leaves this computer, whatever else is switched on. */
   localOnly: boolean
+  /** Whether JAY looks for newer versions of itself and fetches them. It installs none without a click. */
+  autoUpdate: boolean
   cloudCopy: CloudCopySettings
   /** Whether JAY may open the camera and the microphone at all. */
   allowCamera: boolean

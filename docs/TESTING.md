@@ -1,6 +1,6 @@
 # What is tested, and what isn't
 
-JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
+JAY Mark I, version 0.5.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
 
 ## Simulated, not real
 
@@ -23,7 +23,7 @@ JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic
 ## Never tried
 
 - **The Windows and ARM Linux versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
-- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and versions 0.3.0 and 0.4.0 not at all
+- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and versions 0.3.0 to 0.5.0 not at all
 - **How fast it is on a Mac, on Windows or with a graphics card.** All times in the release notes are from the one test computer. Following hands with the graphics card worked there only with a slow imitation of one
 - **The `.rpm` package,** and any Linux other than Ubuntu 24.04
 - **A normal Ubuntu desktop.** It limits sandboxes more than the test container did. The `.deb` brings a rule for that, which was installed but never put to the test
@@ -33,6 +33,7 @@ JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic
 - **The web page at its final address.** It ran on the test computer, against the real server and in Cloudflare's own program for trying pages. Nobody has put it online yet
 - **Emails** to confirm an address or for a forgotten password, and **signing in with Google or Apple,** against the real project. A stand-in took their place
 - **Becoming the owner** in the real project. It was tried with the same database rules on the test computer. A temporary administrator was used in the real project, and deleted
+- **Updating itself on Windows and macOS,** and from the real release page. It was tried with an installed JAY on Linux and a server on the same computer
 - **Browsers other than Chromium** for the web page
 - **Reminders, screen sharing and the system's credential store on Windows and macOS**
 - **3D models above about 500,000 triangles in the workspace.** They open, but the test computer couldn't draw them smoothly
@@ -53,7 +54,8 @@ JAY Mark I, version 0.4.0, public beta. Everything here was checked by automatic
 - Skills in their sandbox, with packages from the real npm
 - Recovery after JAY is killed, its window crashes, its database is damaged, or it fails to start
 - On Ubuntu 24.04: installing the `.deb`, starting it with its sandbox, and removing it, which left the work in place. The `.tar.gz` too
+- Updating itself, with two installed versions on Linux: fetching what changed, restarting with it, a changed file, a version that crashes, and going back
 
 ## Not there yet
 
-Automatic updates, signed installers, an AppImage, designing CAD by voice, threads and lasting constraints in CAD, tool changes for mills, slicing for resin printers, Bambu Lab and GRBL machines, scanned PDFs, deleting an online account from inside JAY (the web page can), two-factor sign-in, and languages other than English for the interface.
+Signed installers, an AppImage, designing CAD by voice, threads and lasting constraints in CAD, tool changes for mills, slicing for resin printers, Bambu Lab and GRBL machines, scanned PDFs, deleting an online account from inside JAY (the web page can), two-factor sign-in, and languages other than English for the interface.

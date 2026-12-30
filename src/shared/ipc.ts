@@ -1,3 +1,4 @@
+import type { UpdateView } from './update'
 import type { AccountState, LoginId } from './account'
 import type { CloudCopyResult, CloudCopyState, Credentials } from './cloudCopy'
 import type { Activity, ComputerChange, ComputerEvent, ComputerReply, ComputerState, DocumentInfo, FileAction, InstalledApp, ScreenPicture, ScreenSource, Task } from './computer'
@@ -198,6 +199,11 @@ export const IPC = {
   adminSecurity: 'admin:security',
   adminStatus: 'admin:status',
   adminAct: 'admin:act',
+  updateState: 'update:state',
+  updateLook: 'update:look',
+  updateInstall: 'update:install',
+  updateSeen: 'update:seen',
+  updateEvent: 'update:event',
   copyState: 'copy:state',
   accountState: 'account:state',
   accountLogins: 'account:logins',
@@ -466,6 +472,17 @@ export interface JayApi {
     report(id: string): Promise<WorkReply<{ name: string; text: string }>>
     /** Asks where to save it. */
     save(id: string): Promise<WorkReply<boolean>>
+  }
+  /** Newer versions of JAY itself. */
+  update: {
+    state(): Promise<UpdateView>
+    /** Asks the server, and fetches what is new. */
+    look(): Promise<UpdateView>
+    /** Restarts JAY with the version that is ready. */
+    install(): Promise<void>
+    /** The message about going back was read. */
+    seen(): Promise<void>
+    onEvent(listener: (view: UpdateView) => void): () => void
   }
   /** The library's copy in the user's Supabase account. It needs the user’s account. */
   cloudCopy: {

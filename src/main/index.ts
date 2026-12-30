@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, powerMonitor } from 'electron'
 import { chmod, mkdir } from 'node:fs/promises'
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
+import { RELEASE } from '@shared/about'
 import { IPC } from '@shared/ipc'
 import { THEMES } from '@shared/look'
+import { hash } from '../../launcher/updates.cjs'
 import { createPortal } from './account/portal'
 import { createSystemCipher } from './cloud/systemCipher'
 import { ask, openHome, type Home } from './home'
@@ -22,6 +24,11 @@ import { registerRecovery, registerUltron } from './ipc/ultron'
 import { PROJECT } from '@shared/project'
 import { createPocket, createRemote } from './sync/remote'
 import { createUltron } from './ultron/service'
+import { registerUpdate } from './ipc/update'
+import { createBrowserFetch } from './cloud/browserFetch'
+import { PROGRAM } from './services/resources'
+import { createUpdater } from './update/service'
+import { ADDRESS, INSTALLED, KEY, SUMS, updates } from './update/source'
 import { createMainWindow } from './window'
 
 const TICK_MS = 5000
@@ -29,6 +36,9 @@ const TICK_MS = 5000
 const CONNECT_MS = 2500
 /** What the launcher did just before this start. */
 const RECENT_MS = 60_000
+/** Signing in comes first, looking for a newer JAY later. */
+const FIRST_LOOK_MS = 20_000
+const LOOK_EVERY_MS = 12 * 60 * 60_000
 
 setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_MS)
 
@@ -62,7 +72,8 @@ function openWindow(): void {
     // Signed out, nobody can say yes to the camera or the microphone.
     mayUse: (type) => home?.mayUse(type) ?? false,
     onBlocked: () => onBlocked(),
-    hidden: ultron.checking !== null
+    hidden: ultron.checking !== null,
+    isGenuine: (path, content) => !SUMS || SUMS.get(relative(PROGRAM, path).replaceAll(sep, '/')) === hash(content)
   })
   ultron.watch(mainWindow)
   mainWindow.on('closed', () => {
@@ -120,6 +131,19 @@ async function start(): Promise<void> {
   const always = createGate({ getWindow, onStranger, onCall, onFault })
   const whileSignedIn = createGate({ getWindow, onStranger, onCall, onFault })
 
+  const updater = createUpdater({
+    updates, address: ADDRESS, key: KEY, installed: INSTALLED, version: RELEASE.version, program: PROGRAM,
+    fetch: createBrowserFetch(),
+    // Signed out, nobody's settings say that JAY may ask anything.
+    isLocalOnly: () => home?.services.settings.get().localOnly ?? true,
+    emit: (view) => { if (home) mainWindow?.webContents.send(IPC.updateEvent, view) },
+    restart: ultron.restart
+  })
+  const lookQuietly = (): void => {
+    const settings = home?.services.settings.get()
+    if (settings?.autoUpdate && !settings.localOnly && Date.now() - (updater.view().lookedAt ?? 0) > LOOK_EVERY_MS) void updater.look()
+  }
+
   const auth = createAuth({
     root: dataFolder,
     registry: await createRegistry(dataFolder, device),
@@ -136,6 +160,9 @@ async function start(): Promise<void> {
       home = opened
       registerHome(whileSignedIn, opened.services)
       const { provider, council, settings, plan, note } = opened.services
+      registerUpdate(whileSignedIn.handle, updater)
+      settings.onChange(({ localOnly }) => { if (localOnly) updater.cancel() })
+      const firstLook = setTimeout(lookQuietly, FIRST_LOOK_MS)
       registerUltron(whileSignedIn.handle, repairs, entry.isAdmin, plan.requireSeats)
       ultron.serve({
         provider, note, isAdmin: entry.isAdmin,
@@ -146,6 +173,8 @@ async function start(): Promise<void> {
         close: async () => {
           // First, so nothing new can start while the rest ends.
           whileSignedIn.close()
+          clearTimeout(firstLook)
+          updater.cancel()
           ultron.serve(null)
           home = null
           await opened.close()
@@ -173,6 +202,7 @@ async function start(): Promise<void> {
   const tick = (): void => void auth.tick(powerMonitor.getSystemIdleTime()).catch((error: unknown) => console.error('[jay] Signing out failed', error))
   setInterval(tick, TICK_MS)
   powerMonitor.on('resume', tick)
+  setInterval(lookQuietly, 30 * 60_000)
 
   app.on('activate', summon)
   app.on('second-instance', summon)

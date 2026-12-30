@@ -75,6 +75,19 @@ Until you start them, nobody is charged: people pick Community, Maker or Profess
 
 The prices are in `supabase/functions/jay/plans.ts`, for the server and for JAY. People who already pay keep the price they started with.
 
+## New versions
+
+Every JAY from 0.5.0 on looks at the releases of the project on GitHub. `launcher/source.json` says where that is, and holds the public half of the key that signs updates.
+
+1. Raise the version in `package.json` and the documents, and write "New in …" into the release notes. People read that text before they update
+2. `npm run build`, `npm test`, then `npm run package` for each system
+3. `JAY_UPDATE_KEY=… npm run release` makes the update in `dist/release`
+4. Make a GitHub release with the tag `v` and the version. Attach **everything** in `dist/release`, the installers and `SHA256SUMS.txt`. It counts as soon as it is the latest release
+
+**The secret key** decides what runs on everybody's computer. Whoever has it, and your GitHub account, can replace JAY everywhere. Keep it out of the repository and in a password manager. If you lose it, JAY goes on working, but everyone has to install the next version by hand.
+
+An update brings JAY's own code. With a new Electron, new packages or a changed launcher, `npm run release` notices, and JAY sends people to the installer instead.
+
 ## Another Supabase project
 
 1. Run the files in `supabase/migrations` in its SQL editor, in order

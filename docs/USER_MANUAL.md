@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.4.0, public beta.
+JAY Mark I, version 0.5.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -364,6 +364,12 @@ Good to know:
 - Repairs can't change what protects you, such as accounts, keys, permissions and machines, or ULTRON itself. Those need a person.
 - The copy has no access to your files or the network while tests run. The one hidden start has no such limits, so read a repair before you test it.
 - About 120 of JAY's tests need more than the copy may do, and can't be checked there. Passing tests make a repair likely to be right, not certain.
+
+## New versions
+
+JAY looks for a newer version twice a day and fetches what changed. A line at the top tells you when it is ready. **Restart and update** saves your work and starts JAY again with it. Nothing changes until you press it, and closing the line is fine too: the version waits under **Settings → About and help**, where you also find what is new, **Look now** and the switch.
+
+If a new version doesn't start on your computer, JAY goes back by itself, tells you, and waits for the next one. In Local-only mode JAY doesn't look.
 
 ## What JAY remembers
 

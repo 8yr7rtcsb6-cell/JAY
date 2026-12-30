@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { baseOf } from './base.mjs'
 
 const root = join(import.meta.dirname, '..')
 const output = join(root, 'dist')
@@ -33,6 +34,8 @@ for (const target of targets) {
   // Source maps name files that an installed JAY doesn't have.
   for (const name of ['out', 'launcher', 'resources']) cpSync(join(root, name), join(stage, name), { recursive: true, filter: (path) => !path.endsWith('.map') })
   const { name, version, description, main, dependencies, optionalDependencies } = about
+  // So the launcher knows which updates fit.
+  writeFileSync(join(stage, 'launcher', 'about.json'), JSON.stringify({ version, base: baseOf() }))
   // JAY's code is MIT, but the voices bring eSpeak NG along, so the package as a whole is under its licence.
   const license = 'GPL-3.0-or-later'
   writeFileSync(join(stage, 'package.json'), JSON.stringify({ name, productName: 'JAY', version, description, license, main, // A deb needs a home page and JAY has none. This ending is reserved, so it never leads anywhere.

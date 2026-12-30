@@ -1,8 +1,8 @@
 # Privacy
 
-JAY Mark I, version 0.4.0, public beta.
+JAY Mark I, version 0.5.0, public beta.
 
-**In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, no adverts and no update check. It contacts a service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
+**In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, and no adverts. By itself it only asks GitHub whether there is a newer JAY, which you can switch off, and JAY's server if you have an online account. It contacts any other service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 
 ## What JAY keeps on your computer
 
@@ -33,6 +33,7 @@ Dates, sizes and the number of saved things can be read without the password. Wh
 | Google or Apple | That you sign in to JAY | You choose their button |
 | Hugging Face | Which speech files you want | You press Download |
 | npm | Package names and a few search words | You let JAY build a skill with packages, or look for updates |
+| GitHub | That a JAY asks for its newest version, and which version it has | Twice a day, unless you switch it off under **Settings → About and help** |
 | Websites a skill uses | What the skill sends | You approved that site for that skill |
 | Machines and cameras on your network | Commands and files for that machine | Forge is open |
 | Websites in your browser | What any browser sends | You click a link or ask JAY to open one |

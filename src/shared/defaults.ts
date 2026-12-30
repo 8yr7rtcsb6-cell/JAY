@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   recall: true,
   suggestMemories: true,
   localOnly: false,
+  autoUpdate: true,
   cloudCopy: { auto: false, kinds: ['conversations', 'memories', 'projects', 'councils', 'designs'] },
   allowCamera: true,
   allowMicrophone: true,

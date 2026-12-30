@@ -1,6 +1,7 @@
 import { app, BrowserWindow, shell, systemPreferences } from 'electron'
 import { join } from 'node:path'
 import { PAGE, servePage } from './page'
+import { PROGRAM } from './services/resources'
 
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen', 'media'])
 
@@ -46,9 +47,11 @@ interface Options {
   onBlocked: (address: string) => void
   /** ULTRON only wants to know whether it comes up. */
   hidden?: boolean
+  /** Whether a file of the window is still the one that was released. */
+  isGenuine?: (path: string, content: Uint8Array) => boolean
 }
 
-export function createMainWindow({ background, mayUse, onBlocked, hidden = false }: Options): BrowserWindow {
+export function createMainWindow({ background, mayUse, onBlocked, hidden = false, isGenuine }: Options): BrowserWindow {
   const isMac = process.platform === 'darwin'
   const window = new BrowserWindow({
     width: 1440,
@@ -77,7 +80,7 @@ export function createMainWindow({ background, mayUse, onBlocked, hidden = false
   const { webContents } = window
   // Only while developing. A packaged JAY never loads its window from an address in the environment.
   const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
-  if (!webContents.session.protocol.isProtocolHandled('jay-app')) servePage(webContents.session, join(import.meta.dirname, '../renderer'))
+  if (!webContents.session.protocol.isProtocolHandled('jay-app')) servePage(webContents.session, join(PROGRAM, 'out', 'renderer'), isGenuine)
   webContents.session.webRequest.onBeforeRequest(({ url }, callback) =>
     callback({ cancel: !mayLoad(url, devServerUrl) })
   )

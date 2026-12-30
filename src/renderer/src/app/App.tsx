@@ -33,6 +33,8 @@ import { useComputer } from '@/stores/computer'
 import { useSkills } from '@/stores/skills'
 import { useUltron } from '@/stores/ultron'
 import { Boundary } from '@/components/Boundary'
+import { UpdateNotice } from '@/features/update/UpdateNotice'
+import { useUpdate } from '@/stores/update'
 import { AppNotice } from './AppNotice'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SECTIONS, type SectionId } from './sections'
@@ -178,6 +180,8 @@ export function App(): React.JSX.Element | null {
     const offSkills = window.jay.skills.onEvent(useSkills.getState().receive)
     const offUltron = window.jay.ultron.onEvent(useUltron.getState().receive)
     void useUltron.getState().refresh()
+    const offUpdate = window.jay.update.onEvent(useUpdate.getState().receive)
+    void useUpdate.getState().load()
     const offCouncil = window.jay.council.onEvent((event) => {
       useCouncil.getState().receive(event)
       if (event.type === 'finish') refreshSpending()
@@ -194,6 +198,7 @@ export function App(): React.JSX.Element | null {
       offComputer()
       offSkills()
       offUltron()
+      offUpdate()
       offDownloads()
       offVoice()
       offVoiceFiles()
@@ -223,7 +228,10 @@ export function App(): React.JSX.Element | null {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)]">
       <TitleBar />
-      <AppNotice />
+      <div>
+        <AppNotice />
+        <UpdateNotice />
+      </div>
       <main className="relative min-h-0">
         {recovery && <RecoveryNotice recovery={recovery} onClose={() => setRecovery(null)} />}
         {!setupDone && <SetupWizard.View />}

@@ -67,11 +67,12 @@ export function fileFor(url: string, root: string): { path: string; type: string
   return type && file.startsWith(root + sep) ? { path: file, type } : null
 }
 
-export function servePage(session: Session, root: string): void {
+/** `isGenuine` says whether a file is still the one that was released. */
+export function servePage(session: Session, root: string, isGenuine: (path: string, content: Uint8Array) => boolean = () => true): void {
   session.protocol.handle(SCHEME, async ({ url, method }) => {
     const file = method === 'GET' ? fileFor(url, normalize(root)) : null
     const content = file && (await readFile(file.path).catch(() => null))
-    if (!file || !content) return new Response(null, { status: 404, headers: HEADERS })
+    if (!file || !content || !isGenuine(file.path, content)) return new Response(null, { status: 404, headers: HEADERS })
     return new Response(new Uint8Array(content), { headers: { ...HEADERS, 'Content-Type': file.type } })
   })
 }

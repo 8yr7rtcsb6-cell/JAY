@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, globalShortcut, Notification, powerMonitor, shell, utilityProcess, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, globalShortcut, Notification, powerMonitor, shell, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -27,6 +27,7 @@ import { createActivityLog } from './computer/activity'
 import { createApps } from './computer/apps'
 import { createComputerDesk } from './computer/desk'
 import { createReadDocument } from './computer/documents/client'
+import { helper } from './services/resources'
 import documentReader from './computer/documents/reader?modulePath'
 import { createPlaces } from './computer/places'
 import { createReminders } from './computer/reminders'
@@ -175,7 +176,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   const telemetry = createTelemetry(shared)
   const voice = createVoice({
     engine: createSpeechEngine(() =>
-      utilityProcess.fork(enginePath, [], { serviceName: 'JAY speech', stdio: 'ignore' })
+      helper(enginePath, { serviceName: 'JAY speech', stdio: 'ignore' })
     ),
     files: await createVoiceFiles(join(shared, 'voice'), { mayDownload: () => !isLocalOnly() }),
     server: createSpeechServer(() => settings.get().speechEndpoint, isLocalOnly),
@@ -205,7 +206,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     log: await createActivityLog(file('activity.json'), Date.now),
     reminders: await createReminders(file('reminders.json'), Date.now),
     screen: createScreen(() => getWindow()?.getMediaSourceId()),
-    read: createReadDocument(() => utilityProcess.fork(documentReader, [], { serviceName: 'JAY documents', stdio: 'ignore', env: {}, execArgv: ['--max-old-space-size=1024'] })),
+    read: createReadDocument(() => helper(documentReader, { serviceName: 'JAY documents', stdio: 'ignore', env: {}, execArgv: ['--max-old-space-size=1024'] })),
     system: {
       openPath: (path) => shell.openPath(path),
       showInFolder: (path) => shell.showItemInFolder(path),
@@ -240,7 +241,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     now: () => new Date()
   })
   const skillStore = await createSkillStore(join(folder, 'skills'), safe)
-  const sandbox = createSandbox(() => utilityProcess.fork(skillWorker, [], { serviceName: 'JAY skill', stdio: 'ignore', env: {}, execArgv: SANDBOX_ARGS }))
+  const sandbox = createSandbox(() => helper(skillWorker, { serviceName: 'JAY skill', stdio: 'ignore', env: {}, execArgv: SANDBOX_ARGS }))
   const npm = createNpm({ fetch: globalThis.fetch, archives: skillStore.archives, localOnly: isLocalOnly, blocked: () => admin.blockedIntegration('packages') })
   const bundler = createBundler(join(folder, 'jobs'))
   const skills = createSkillsDesk({

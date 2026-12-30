@@ -1,9 +1,12 @@
 import { statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, dialog, type BrowserWindow } from 'electron'
+import { RELEASE } from '@shared/about'
 import { IPC } from '@shared/ipc'
 import type { UltronEvent } from '@shared/ultron'
 import { createGuard, type Guard } from '../../../launcher/guard.cjs'
+import { PROGRAM } from '../services/resources'
+import { updates } from '../update/source'
 import { createJsonFile } from '../services/jsonFile'
 import type { Seal } from '../security/seal'
 import { createBench } from './bench'
@@ -48,6 +51,8 @@ export interface Ultron {
   onCall: (channel: string) => void
   onFault: (channel: string, error: unknown) => void
   serve: (helpers: Helpers | null) => void
+  /** Saves what is open and starts JAY again. */
+  restart: () => Promise<void>
   /** Where to write whether the window came up, when ULTRON only tries this build. */
   checking: string | null
 }
@@ -55,7 +60,7 @@ export interface Ultron {
 /** Everything of ULTRON that lives as long as JAY does, whoever is signed in. */
 export function createUltron({ getWindow, approve, flush, reload }: Around): Ultron {
   const data = app.getPath('userData')
-  const root = app.getAppPath()
+  const root = PROGRAM
   const folder = join(data, 'ultron')
   const checking = app.commandLine.getSwitchValue('ultron-check') || null
   const developing = Boolean(process.env['ELECTRON_RENDERER_URL']) && !app.isPackaged
@@ -64,7 +69,7 @@ export function createUltron({ getWindow, approve, flush, reload }: Around): Ult
     const metrics = app.getAppMetrics()
     return { cpu: metrics.reduce((sum, { cpu }) => sum + cpu.percentCPUUsage, 0), bytes: metrics.reduce((sum, { memory }) => sum + memory.workingSetSize * 1024, 0) }
   })
-  const recorder = createRecorder({ trace: createTrace(root), vital: health.latest, build: `${app.getVersion()} (${guard.buildNow()?.slice(0, 8) ?? 'unknown'})` })
+  const recorder = createRecorder({ trace: createTrace(root), vital: health.latest, build: `${RELEASE.version} (${guard.buildNow()?.slice(0, 8) ?? 'unknown'})` })
   let desk: UltronDesk | null = null
   let helpers: Helpers | null = null
   let isReady = false
@@ -91,7 +96,10 @@ export function createUltron({ getWindow, approve, flush, reload }: Around): Ult
     asking = false
     buttons[response]?.run()
   }
-  const goBack = (): { label: string; run: () => void }[] => (guard.candidate() ? [{ label: 'Go back to the last working version', run: () => { guard.restore(); void restart() } }] : [])
+  const goBack = (): { label: string; run: () => void }[] => {
+    if (updates.canGoBack()) return [{ label: 'Go back to the last working version', run: () => { updates.back(); void restart() } }]
+    return guard.candidate() ? [{ label: 'Go back to the last working version', run: () => { guard.restore(); void restart() } }] : []
+  }
 
   listenToProcess(recorder, () => {
     if (checking) return void answerCheck(false, 'It failed again and again.')
@@ -110,7 +118,10 @@ export function createUltron({ getWindow, approve, flush, reload }: Around): Ult
   })
   // Only a start that got as far as a working window counts as one.
   app.on('will-quit', () => {
-    if (isReady && !checking && !developing) guard.ended()
+    if (isReady && !checking && !developing) {
+      guard.ended()
+      updates.ended()
+    }
     desk?.close()
   })
 
@@ -128,7 +139,7 @@ export function createUltron({ getWindow, approve, flush, reload }: Around): Ult
   }
 
   return {
-    guard, recorder, checking,
+    guard, recorder, checking, restart,
     async open(seal) {
       const sealed = (name: string): ReturnType<typeof createJsonFile> =>
         createJsonFile(join(folder, name), { close: (text) => seal.close(Buffer.from(text, 'utf8'), `ultron/${name}`), open: (content) => seal.open(content, `ultron/${name}`).toString('utf8') })
@@ -173,7 +184,10 @@ export function createUltron({ getWindow, approve, flush, reload }: Around): Ult
       if (checking) return void answerCheck(true)
       isReady = true
       clearTimeout(settling)
-      if (!developing) settling = setTimeout(() => desk?.healthy(), HEALTHY_MS)
+      if (!developing) settling = setTimeout(() => {
+        desk?.healthy()
+        updates.healthy()
+      }, HEALTHY_MS)
     },
     onCall(channel) {
       if (!ROUTINE.has(channel)) recorder.step(channel)

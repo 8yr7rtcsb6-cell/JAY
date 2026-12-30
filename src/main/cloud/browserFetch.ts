@@ -1,4 +1,5 @@
-import { app, session } from 'electron'
+import { session } from 'electron'
+import { RELEASE } from '@shared/about'
 import type { Fetch } from './http'
 
 /**
@@ -12,6 +13,6 @@ export function createBrowserFetch(): Fetch {
   services.setSpellCheckerEnabled(false)
   if (process.platform !== 'darwin') services.setSpellCheckerLanguages([])
   // The default name tells every service which Electron and system this is.
-  services.setUserAgent(`JAY/${app.getVersion()}`)
+  services.setUserAgent(`JAY/${RELEASE.version}`)
   return (url, init) => services.fetch(String(url), { ...init, credentials: 'omit' })
 }
