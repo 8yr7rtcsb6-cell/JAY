@@ -30,7 +30,11 @@ export function Updates(): React.JSX.Element | null {
               : lookedAt === null ? 'JAY hasn’t looked yet.' : `You have the newest version. JAY looked ${formatWhen(lookedAt)}.`}
           </p>
           {problem !== null && <p role="alert" className="text-amber">{problem}</p>}
-          {latest !== null && notes !== '' && <p className="border-l-2 border-line pl-4 whitespace-pre-line text-mute select-text">{notes}</p>}
+          {latest !== null && notes !== '' && (
+            <ul className="space-y-1.5 border-l-2 border-line pl-4 text-mute select-text">
+              {notes.split('\n').filter(Boolean).map((line) => <li key={line}>{line.replace(/^- /, '')}</li>)}
+            </ul>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {phase === 'ready' && <Button primary onClick={() => void install()}>Restart and update</Button>}
             {phase === 'installer' && page !== null && <a href={page} target="_blank" rel="noreferrer" className="rounded-lg bg-cyan px-3.5 py-2 font-medium text-abyss transition hover:bg-ink">Get the installer</a>}
