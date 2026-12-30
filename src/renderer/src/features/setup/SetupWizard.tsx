@@ -44,7 +44,7 @@ function Account(): React.JSX.Element {
   }
   return (
     <>
-      <p>{state.mustChoose ? 'You’re signed in. Now pick your plan. You can change it later in Settings.' : 'You’re signed in, and your plan is set.'}</p>
+      <p>{state.mustChoose ? 'You’re signed in. Now pick your plan. You can change it later in Settings.' : 'You’re signed in. You can subscribe to a plan here, now or later in Settings, or go on with the one you have.'}</p>
       <PlanCards />
       <AccountNotice />
     </>

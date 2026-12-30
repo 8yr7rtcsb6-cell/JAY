@@ -39,6 +39,6 @@ export function createPlan({ preview = null, now, picked = () => null, standing 
 /** For developers: shows JAY as it will be once plans cost money, with `JAY_PREVIEW_PLAN`. */
 export function previewOf(wanted: string | undefined, now: number): Pick<PlanOptions, 'preview'> {
   const plan = PLAN_IDS.find((id) => id === wanted)
-  if (!plan || plan === 'enterprise') return {}
+  if (!plan) return {}
   return { preview: { subscription: isSold(plan) ? { plan, billing: 'annual', startedAt: now, paidUntil: now + 365 * 86_400_000, state: 'active' } : null } }
 }

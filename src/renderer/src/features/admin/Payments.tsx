@@ -14,13 +14,13 @@ export function Payments({ overview, onChange }: { overview: AdminOverview; onCh
     asking === 'stop'
       ? { title: 'Stop taking payments?', detail: `Nobody can buy a plan any more, and the rule below decides who gets one for free.${selling === 'live' && paying > 0 ? ' Running subscriptions go on being charged until you or they end them in Stripe.' : ''}`, yes: 'Stop' }
       : isReal
-        ? { title: 'Take real payments?', detail: 'From now on, Maker and Professional cost money. Everyone who picked them for free goes back to Community within about an hour, except people you gave a plan. Nobody is charged without subscribing on Stripe’s page.', yes: 'Take payments' }
+        ? { title: 'Take real payments?', detail: 'From now on, people can buy Maker, Professional and Enterprise. Everyone who picked them for free goes back to Community within about an hour, except people you gave a plan. Nobody is charged without subscribing on Stripe’s page.', yes: 'Take payments' }
         : { title: 'Try the payments out?', detail: 'Your key is a test key, so no money moves. Only administrators see the payment buttons, and nothing changes for anyone else.', yes: 'Try it out' }
   const state =
     selling === 'live'
-      ? 'JAY takes real payments for Maker and Professional.'
+      ? 'JAY takes real payments for Maker, Professional and Enterprise.'
       : selling === 'test'
-        ? 'Payments are being tried out with made-up cards. Only administrators see them, and plans stay free for everyone else.'
+        ? 'Payments are being tried out with made-up cards. Only administrators see them.'
         : 'Nobody is charged.'
   const mayStart = sellerKey !== null && selling !== sellerKey
   return (

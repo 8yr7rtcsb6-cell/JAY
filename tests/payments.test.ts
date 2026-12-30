@@ -68,7 +68,7 @@ describe('starting to sell', () => {
     await online.db.query("insert into private.members (user_id, role) values ($1, 'admin')", [idOf(someone)])
     expect(await act(someone, 'sell', { on: true })).toMatchObject({ error: 'owner-only' })
     const prices = [...stripe.things.values()].filter(({ object }) => object === 'price')
-    expect(prices.map((price) => Number(price['unit_amount'])).toSorted((a, b) => a - b)).toEqual([499, 999, 4999, 9999])
+    expect(prices.map((price) => Number(price['unit_amount'])).toSorted((a, b) => a - b)).toEqual([499, 999, 1999, 4999, 9999, 19999])
     expect(prices.every((price) => price['currency'] === 'gbp')).toBe(true)
 
     const made = stripe.things.size
@@ -96,12 +96,13 @@ describe('starting to sell', () => {
   it('shows payments only to administrators while they are tried out', async () => {
     await selling()
     const someone = await register('someone@example.com')
-    expect((await ask(someone, 'me')).value?.['standing']).toMatchObject({ selling: null, settings: { openProfessional: true } })
+    expect((await ask(someone, 'me')).value?.['standing']).toMatchObject({ selling: null, settings: { openProfessional: false } })
     expect(await ask(someone, 'buy', { plan: 'maker', billing: 'monthly' })).toMatchObject({ error: 'not-selling' })
   })
 
   it('ends free picks for everyone, also for JAY from before there were payments', async () => {
     await selling()
+    await online.db.exec(`update private.app set settings = settings || '{"openProfessional": true}'`)
     const someone = await register('someone@example.com')
     await ask(someone, 'choice', { plan: 'professional', billing: 'annual', at: 1 })
     expect((await online.db.query<{ p: string }>('select private.level_of($1) p', [idOf(someone)])).rows[0]?.p).toBe('professional')
@@ -130,6 +131,29 @@ describe('buying a plan', () => {
     expect((await ask(who, 'activity')).value).toMatchObject([{ type: 'subscribed', detail: 'Maker, annual' }, { type: 'registered' }])
   })
 
+  it('opens nothing for a pick unless the administrator allows it', async () => {
+    await online.db.exec('update private.seller set state = null')
+    const who = await register('someone@example.com')
+    for (const plan of ['maker', 'professional', 'enterprise']) {
+      expect((await ask(who, 'choice', { plan, billing: 'monthly', at: 1 })).ok).toBe(true)
+      expect((await ask(who, 'me')).value?.['standing']).toMatchObject({ kind: 'COMMUNITY', settings: { openProfessional: false } })
+      expect(await planOf(who)).toBe('community')
+    }
+  })
+
+  it('sells Enterprise like the others', async () => {
+    const who = await register('someone@example.com')
+    const page = await ask(who, 'buy', { plan: 'enterprise', billing: 'monthly' })
+    expect(await planOf(who)).toBe('community')
+    stripe.pay(String(page.value?.['url']), now() - 60)
+    expect((await ask(who, 'buy/check')).value).toMatchObject({ paying: true })
+    const { value } = await ask(who, 'me')
+    expect(value?.['standing']).toMatchObject({ pays: { plan: 'enterprise', billing: 'monthly', state: 'active' } })
+    // JAY from before Enterprise was sold opens Professional for it.
+    expect(value?.['standing']).toMatchObject({ kind: 'PROFESSIONAL', paid: { plan: 'professional' }, subscription: { plan: 'professional' } })
+    expect(accessFor({ now: now() * 1000, standing: readStanding(value?.['standing'], now() * 1000) })).toMatchObject({ plan: 'enterprise', limits: { simulationSeconds: 180 }, subscription: { plan: 'enterprise' } })
+  })
+
   it('can’t be talked into it by anyone but Stripe', async () => {
     const who = await register('someone@example.com')
     const customer = async (): Promise<unknown> => (await online.db.query<{ customer: unknown }>('select customer from private.accounts where id = $1', [idOf(who)])).rows[0]?.customer
@@ -140,7 +164,7 @@ describe('buying a plan', () => {
     // Even a true signature is only a hint to ask Stripe itself.
     expect(await tell('customer.subscription.created', forged)).toBe(200)
     expect(await planOf(who)).toBe('community')
-    for (const input of [{ plan: 'enterprise', billing: 'monthly' }, { plan: 'maker' }, { plan: 'community', billing: 'monthly' }]) expect(await ask(who, 'buy', input)).toMatchObject({ error: 'input' })
+    for (const input of [{ plan: 'ultimate', billing: 'monthly' }, { plan: 'maker' }, { plan: 'community', billing: 'monthly' }]) expect(await ask(who, 'buy', input)).toMatchObject({ error: 'input' })
     await ask(who, 'choice', { plan: 'enterprise', billing: 'monthly', at: 1 })
     expect(await planOf(who)).toBe('community')
     expect(await online.post('buy', { plan: 'maker', billing: 'monthly' })).toMatchObject({ error: 'session' })
@@ -283,7 +307,7 @@ describe('JAY’s side of it', () => {
       await expect(account.manage()).rejects.toThrow('isn’t Stripe’s')
     }
     expect(open).not.toHaveBeenCalled()
-    for (const bad of [null, { plan: 'enterprise', billing: 'monthly' }, { plan: 'maker', billing: 'never' }]) expect(() => parseOrder(bad)).toThrow(TypeError)
+    for (const bad of [null, { plan: 'community', billing: 'monthly' }, { plan: 'maker', billing: 'never' }]) expect(() => parseOrder(bad)).toThrow(TypeError)
     close()
   })
 

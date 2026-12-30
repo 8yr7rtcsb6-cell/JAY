@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.5.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.5.1, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 

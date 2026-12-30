@@ -57,7 +57,7 @@ Every change asks for your password if you haven't entered it in the last five m
 
 ## Payments
 
-Until you start them, nobody is charged: people pick Community, Maker or Professional for free. JAY takes payments through [Stripe](https://stripe.com), which has no monthly fee and keeps a part of each payment. JAY never sees a card number.
+Community is free. Maker, Professional and Enterprise cost money. Until you start payments nobody can buy them, so only you and people you give a plan to have one. **Anyone may pick a plan for free**, under Administration → Plans and settings, opens them to everyone until you start. JAY takes payments through [Stripe](https://stripe.com), which has no monthly fee and keeps a part of each payment. JAY never sees a card number.
 
 **First with made-up cards:**
 
@@ -65,11 +65,11 @@ Until you start them, nobody is charged: people pick Community, Maker or Profess
 2. In Stripe under **Developers → API keys**, create a **restricted key**. Give it **Write** for Products, Prices, Customers, Checkout Sessions, Customer portal, Subscriptions and Webhook Endpoints, and **None** for the rest. It starts with `rk_test_`
 3. In the Supabase dashboard, open **Edge Functions → Secrets** and add `STRIPE_SECRET_KEY` with that key. Never put it anywhere else, and never into a chat
 4. In JAY or on the web page, open **Administration → Plans and settings** as the owner and press **Try the payments out**. JAY sets up its prices, the page for changing and cancelling, and Stripe's messages by itself
-5. Subscribe with the card `4242 4242 4242 4242`, any later date and any code. Then cancel again. Only administrators see any of this. For everyone else plans stay free
+5. Subscribe with the card `4242 4242 4242 4242`, any later date and any code. Then cancel again. Only administrators see any of this
 
-**Then for real:** let Stripe check your account, make a restricted key with the same rights in live mode, replace the secret, and press **Start selling**. From that moment Maker and Professional have to be bought. Old free picks end, and nobody is charged without subscribing. What you gave to people stays.
+**Then for real:** let Stripe check your account, make a restricted key with the same rights in live mode, replace the secret, and press **Start selling**. From that moment people can buy Maker, Professional and Enterprise. Free picks end, and nobody is charged without subscribing. What you gave to people stays.
 
-**Stop taking payments** ends selling. Plans can be picked for free again. Subscriptions that already run go on and can still be cancelled: end them in Stripe if you want them to stop.
+**Stop taking payments** ends selling. Nobody can buy a plan then. Subscriptions that already run go on and can still be cancelled: end them in Stripe if you want them to stop.
 
 **What stays your job:** being old enough for a contract with Stripe, or having someone who is, terms for buyers, refunds, and taxes. Prices are shown as including tax, but JAY neither works it out nor pays it. In many countries, selling something digital to a private person means VAT where they live. Ask someone who knows, before you go live.
 

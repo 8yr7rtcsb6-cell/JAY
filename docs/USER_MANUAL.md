@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.5.0, public beta.
+JAY Mark I, version 0.5.1, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -453,7 +453,7 @@ Install JAY on the other computer and sign in with the same email address and pa
 - **You stay signed in online** for 30 days without use, or 7 or 1 if you choose so on the web page, and never longer than 180 days
 - **JAY's web page** has your account too, in any browser: devices, activity, password, recovery code and deleting the account. Your work isn't there. Whoever runs JAY tells you its address
 
-Then pick a plan. You can change it at any time.
+Then subscribe to a plan if you like. Without one you have Community, which is free.
 
 Do you run JAY's Supabase project yourself? See [Running JAY for others](RUNNING_JAY.md).
 
@@ -466,9 +466,9 @@ There are four plans. Each has everything of the one before:
 | **Community** | Free | Local AI, a council of three, voice, camera vision, hand tracking, 3D modelling and exact parts, simulated machines, simulations of up to 10 seconds, your own API keys, projects and the cloud copy |
 | **Maker** | £4.99 a month or £49.99 a year | Drawings, overlap checks, STEP import and editing with Blender. Simulations of up to 30 seconds |
 | **Professional** | £9.99 a month or £99.99 a year | All five specialists in the council, real machines and OrcaSlicer, simulations of up to 60 seconds. Automation is planned, but not built yet |
-| **Enterprise** | By arrangement | Simulations of up to 3 minutes. JAY's administrator gives it to you. It can't be bought in JAY |
+| **Enterprise** | £19.99 a month or £199.99 a year | Simulations of up to 3 minutes |
 
-**Settings → Online account and plans** says whether plans cost money yet. Community needs no online account. The others belong to one, and creating it is free. Until JAY's owner starts taking payments, you can pick Maker and Professional for free, and nobody is charged. A free pick never turns into a subscription.
+Community is free and needs no online account. The others cost money and belong to an online account, which is free to create. JAY's administrator can also give someone a plan for free. If **Settings → Online account and plans** says that payments aren't switched on yet, nobody can subscribe until JAY's owner starts them.
 
 **Subscribing:** press **Subscribe**, and pay on the page of Stripe that opens in your browser. JAY never sees your card. The plan opens by itself a few seconds later, on all your computers. It renews until you cancel. With **Manage or cancel** you can change the plan, the card, or cancel. A cancelled plan runs to the end of what you paid for. If a renewal fails, Stripe tries again for a while, and your plan stays open for a week.
 

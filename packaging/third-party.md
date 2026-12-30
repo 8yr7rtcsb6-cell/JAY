@@ -1,6 +1,6 @@
 # Licences
 
-JAY Mark I, version 0.5.0.
+JAY Mark I, version 0.5.1.
 
 ## JAY itself
 

@@ -30,7 +30,7 @@ export interface AppSettings {
 }
 export const NOTICE_MAX = 300
 export const NOTE_MAX = 200
-export const DEFAULT_APP: AppSettings = { openProfessional: true, community: [], blockedProviders: [], blockedIntegrations: [], notice: '' }
+export const DEFAULT_APP: AppSettings = { openProfessional: false, community: [], blockedProviders: [], blockedIntegrations: [], notice: '' }
 
 /** What the server last said about whoever is signed in. */
 export interface Standing {
@@ -57,7 +57,7 @@ export function readAppSettings(value: unknown): AppSettings {
   if (!isRecord(value)) return DEFAULT_APP
   const { openProfessional, community, blockedProviders, blockedIntegrations, notice } = value
   return {
-    openProfessional: openProfessional !== false,
+    openProfessional: openProfessional === true,
     community: pick(PREMIUM_IDS, community),
     blockedProviders: pick(PROVIDER_IDS, blockedProviders),
     blockedIntegrations: pick(INTEGRATION_IDS, blockedIntegrations),
@@ -80,7 +80,7 @@ const planOf = (value: unknown): PlanId | null => PLAN_IDS.find((id) => id === v
 const givenOf = ({ given, access }: Record<string, unknown>): PlanId | null => planOf(given) ?? (access === 'granted' ? 'professional' : null)
 const sellingOf = (value: unknown): Standing['selling'] => (value === 'test' || value === 'live' ? value : null)
 export const readStanding = (value: unknown, at: number): Standing | null =>
-  isRecord(value) ? { role: roleOf(value['role']), access: givenOf(value) ? 'granted' : accessOf(value['access']), given: givenOf(value), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['paid']), selling: sellingOf(value['selling']), at } : null
+  isRecord(value) ? { role: roleOf(value['role']), access: givenOf(value) ? 'granted' : accessOf(value['access']), given: givenOf(value), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['pays'] ?? value['paid']), selling: sellingOf(value['selling']), at } : null
 
 export interface AdminOverview {
   role: AdminRole

@@ -59,7 +59,7 @@ export async function openOnline(gatewayKey: string | null = null, seller: Selle
       mails.length = 0
       await db.exec(`truncate private.accounts, private.sessions, private.tries, private.events, private.admin_log, private.owner_code cascade;
         update private.seller set state = null, config = '{}';
-        update private.app set setup_at = null, settings = '{"openProfessional": true, "community": [], "blockedProviders": [], "blockedIntegrations": [], "notice": ""}'`)
+        update private.app set setup_at = null, settings = default`)
     },
     post: async (route, input = {}, { token, ip = '203.0.113.7', device = 'JAY on Linux', headers = {} } = {}) => {
       const response = await handle(new Request(`https://example.com/jay/${route}`, {

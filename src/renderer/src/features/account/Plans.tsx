@@ -61,7 +61,7 @@ export function Plans({ access, current, signedIn, waits, isPaying = false, usua
         </Button>
       )
     }
-    if (isTest || !onPick || !mayPick || plan === 'enterprise' || plan === current) return null
+    if (isTest || !onPick || !mayPick || plan === current) return null
     return (
       <Button primary={plan === 'professional'} disabled={waits || (!signedIn && plan !== 'community')} onClick={() => onPick(plan, billing)}>
         Choose {PLAN_SHORT[plan]}
@@ -69,7 +69,7 @@ export function Plans({ access, current, signedIn, waits, isPaying = false, usua
       </Button>
     )
   }
-  const price = (plan: PlanId): string => (plan === 'community' ? 'Free' : !isSold(plan) ? 'By arrangement' : mayPick && selling === null ? `Free now, later ${priceOf(plan, billing)}` : priceOf(plan, billing))
+  const price = (plan: PlanId): string => (plan === 'community' ? 'Free' : mayPick && selling === null ? `Free now, later ${priceOf(plan, billing)}` : priceOf(plan, billing))
 
   return (
     <div className="space-y-4">
@@ -79,11 +79,11 @@ export function Plans({ access, current, signedIn, waits, isPaying = false, usua
       )}
       {decided === 'revoked' && <p role="status" className="text-amber">JAY’s administrator set this account to Community. Your work stays yours, and you can open, export and delete all of it.</p>}
       {decided === 'suspended' && <p role="status" className="text-amber">JAY’s administrator suspended this account. JAY works as Community, and nothing new goes to your cloud copy. Your work stays yours.</p>}
-      {signedIn && !selling && !decided && !subscription && !mayPick && <p role="status">JAY’s administrator decides who has which plan at the moment.</p>}
+      {signedIn && !selling && !decided && !subscription && !mayPick && <p role="status">You can’t subscribe yet, because payments aren’t switched on. Community is free and works now.</p>}
       {isTest && <p role="status" className="text-amber">Payments are being tried out. Only administrators see this. No real card is charged: pay with Stripe’s test card 4242 4242 4242 4242.</p>}
       {mayPick && selling === null && (
         <div className="rounded-xl border border-cyan/40 bg-cyan/10 p-4">
-          <p className="font-medium">Maker and Professional are free for now</p>
+          <p className="font-medium">Every plan is free for now</p>
           <p className="mt-1 text-mute">Payments aren’t switched on yet. Picking a plan isn’t a subscription: once plans cost money, you go back to Community, and nothing is charged unless you subscribe yourself.</p>
         </div>
       )}

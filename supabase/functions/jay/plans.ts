@@ -5,14 +5,15 @@ export const PLAN_IDS = ['community', 'maker', 'professional', 'enterprise'] as 
 export type PlanId = (typeof PLAN_IDS)[number]
 export type Billing = 'monthly' | 'annual'
 
-/** The ones someone can subscribe to. Enterprise comes from JAY's administrator. */
-export const SOLD = ['maker', 'professional'] as const
+/** The ones someone can subscribe to. An administrator can give any of them away. */
+export const SOLD = ['maker', 'professional', 'enterprise'] as const
 export type SoldPlan = (typeof SOLD)[number]
 
 /** In pence, so that no sum is ever off by a rounding error. */
 export const PRICES: Record<SoldPlan, Record<Billing, number>> = {
   maker: { monthly: 499, annual: 4999 },
-  professional: { monthly: 999, annual: 9999 }
+  professional: { monthly: 999, annual: 9999 },
+  enterprise: { monthly: 1999, annual: 19999 }
 }
 export const CURRENCY = 'GBP'
 

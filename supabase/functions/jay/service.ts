@@ -9,7 +9,7 @@ import { SellerError, type Seller, type SellerSetup } from './seller.ts'
  * the database. It is plain `Request` in, `Response` out, so the tests run it with a Postgres of their own.
  */
 
-export const VERSION = '0.5.0'
+export const VERSION = '0.5.1'
 
 export interface Sql {
   /** Values as parameters only. */
@@ -386,7 +386,7 @@ export function createService({ sql, proofs, gatewayKey, seller = null, home = '
     },
     async choice(session, input) {
       const { plan, billing, at } = input
-      // Enterprise is given, never picked.
+      // A pick is only a wish. While free picks are off, it opens nothing.
       if (!(plan === 'community' || isSold(plan)) || !isBilling(billing) || typeof at !== 'number' || !Number.isSafeInteger(at)) throw new Refusal('input')
       await sql.query("update private.accounts set settings = jsonb_set(settings, '{plan}', $2::text::jsonb) where id = $1::uuid", [session.account, JSON.stringify({ plan, billing, at })])
       return {}

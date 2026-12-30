@@ -1,6 +1,6 @@
-# JAY Mark I — Version 0.5.0
+# JAY Mark I — Version 0.5.1
 
-Public beta, December 2026. There are four plans. Community is free. Maker and Professional are free too, until JAY's owner starts taking payments.
+Public beta, December 2026. There are four plans. Community is free. Maker, Professional and Enterprise cost money.
 
 > **This is a test version.** Nobody outside of the project has used it yet, and nobody has checked its security independently. Keep copies of work that matters. Don't rely on it for anything where a mistake could hurt someone.
 
@@ -28,11 +28,16 @@ The [user manual](USER_MANUAL.md) has the details.
 
 The full list is in [What is tested, and what isn't](TESTING.md).
 
+## New in 0.5.1
+
+- **Maker, Professional and Enterprise cost money now.** Enterprise can be bought like the others, for £19.99 a month or £199.99 a year. Community stays free
+- **Free picks have ended.** Whoever picked a plan for free has Community again, except people JAY's administrator gave one. Nobody is charged without subscribing, and everything you made still opens
+
 ## New in 0.5.0
 
 - **JAY updates itself.** It looks for a new version twice a day and fetches only what changed, usually a few MB instead of 160. You press **Restart and update** when it suits you. If a new version doesn't start, JAY goes back to the one before by itself
 - **Four plans:** Community, Maker, Professional and Enterprise. JAY's administrator can give any of them to anyone
-- **Payments through Stripe,** for when JAY's owner starts them. Until then a plan costs nothing
+- **Payments through Stripe,** for when JAY's owner starts them. In 0.5.0 a plan still cost nothing until then
 - **Plans above Community belong to an online account now,** which is free to make. If you used JAY without one, sign in or make one and pick your plan again. Everything you made stays, and opens on every plan
 
 ## New in 0.4.0

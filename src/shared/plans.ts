@@ -65,8 +65,7 @@ export const PLAN_FEATURES: Record<PlanId, readonly Feature[]> = {
   maker: [PREMIUM.cad, { name: 'Longer simulations', about: `Runs of up to ${LIMITS.maker.simulationSeconds} seconds instead of ${LIMITS.community.simulationSeconds}.` }],
   professional: [PREMIUM.council, PREMIUM.machines, { name: 'Extended simulations', about: `Runs of up to ${LIMITS.professional.simulationSeconds} seconds.` }, PREMIUM.automation],
   enterprise: [
-    { name: 'The longest simulations', about: `Runs of up to ${LIMITS.enterprise.simulationSeconds / 60} minutes.` },
-    { name: 'Given by the administrator', about: 'For people JAY’s administrator picks, without a payment in JAY, for as long as they decide.' }
+    { name: 'The longest simulations', about: `Runs of up to ${LIMITS.enterprise.simulationSeconds / 60} minutes.` }
   ]
 }
 
@@ -133,8 +132,8 @@ interface Question {
 
 /**
  * Without an online account, or before the server ever answered, someone has Community: a plan belongs to an account.
- * While nobody is charged, the plan someone picked decides, and costs nothing. Who didn't pick yet has Professional.
- * Once plans cost money, only a paid period or a gift of JAY's administrator opens more than Community, whatever was
+ * Plans cost money, whether payments have started or not. Only while the administrator lets people pick for free
+ * does the plan they picked decide, and who didn't pick yet then has Professional. Otherwise only a paid period or a gift of JAY's administrator opens more than Community, whatever was
  * picked before. What the administrator took away stays closed either way.
  */
 export function accessFor({ now, picked = null, standing = null, preview = null }: Question): Access {

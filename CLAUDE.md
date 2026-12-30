@@ -396,15 +396,16 @@ Tests: `administration.test.ts`, on the same server as `online.test.ts`.
 
 ### Plans
 
-JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), Professional (£9.99 or £99.99) and Enterprise, which JAY's administrator gives and nobody can buy. **The server decides whether they cost money** (`selling` in `standing`): `null` means a pick is enough, `test` shows payments to administrators only, `live` means bought or given. Someone without an online account has Community, or signing out would be the way to get everything for nothing.
+JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), Professional (£9.99 or £99.99) and Enterprise (£19.99 or £199.99). An administrator can give any of them away. **The server decides who can buy** (`selling` in `standing`): `null` means nobody yet, `test` shows payments to administrators only, `live` means everyone. A pick opens a plan for free only while nothing is sold and the setting `openProfessional` is on, which it isn't by default. Someone without an online account has Community, or signing out would be the way to get everything for nothing.
 
-- `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence and limits. `accessFor` works out what someone can use: the largest of what was given, what is paid, and, while nothing is sold, what they picked. The prices themselves are in `functions/jay/plans.ts`, which the server and JAY share, because the server can't import from `src`.
+- `shared/plans.ts` is the only list of what belongs to which plan, with prices in pence and limits. `accessFor` works out what someone can use: the largest of what was given, what is paid, and, while free picks are on, what they picked. The prices themselves are in `functions/jay/plans.ts`, which the server and JAY share, because the server can't import from `src`.
 - `main/plan/plan.ts` is the gate: `plan.require('cad')` throws a `PlanError`, which reaches the user as an ordinary message. The renderer gets a read-only copy (`stores/plan.ts`) and shows `PlanNote`. The picked plan is in `plan.json` and in the account's settings. Users can write both themselves, so a pick is only a wish. Never turn an old pick into a subscription.
 - **Stripe** (`functions/jay/seller.ts`) is spoken to with `fetch`, only by the server. The owner's button makes the products, prices, portal and webhook, so nobody sets them up by hand. The key is the secret `STRIPE_SECRET_KEY`. Never store, log or return it.
 - **A message from Stripe is only a hint.** `hear` checks its signature and age, then asks Stripe for the customer's subscriptions and stores the answer (`private.record_payment`). So a repeated, late or invented message changes nothing. `buy/check` and an overdue renewal ask the same way, in case a message was lost. Nothing else writes `private.subscriptions`.
 - JAY opens only `checkout.stripe.com` and `billing.stripe.com`. Deleting an account ends its subscriptions at Stripe first, and stops if that fails.
 - Prices change by adding: a new amount becomes a new price with its own lookup key, and people who already pay keep theirs.
 - After changing a request to Stripe, run it against `stripe-mock` with the version in `API_VERSION`. It refuses unknown fields. `tests/stripe.ts` doesn't.
+- JAY 0.5.0 doesn't know that Enterprise can be bought, so `paid` says Professional for it. `pays` has the truth.
 - JAY 0.4 and older only know Community and Professional. `standing_of` still answers in their words (`access`, `openProfessional`, `subscription`) beside the new ones.
 - Never put behind a plan: watching, pausing, going on with or stopping a machine, approvals and other safety; opening, exporting or deleting the user's own work; privacy controls; personal API keys. Settings promises this to users.
 - What AI services charge is always the user's own cost. JAY never resells, marks up or bundles it.
@@ -414,7 +415,7 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 
 ### Releases
 
-This is **JAY Mark I, version 0.5.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.5.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.

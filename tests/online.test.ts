@@ -287,6 +287,9 @@ describe('roles', () => {
     await post('choice', { plan: 'professional', billing: 'monthly', at: 1 }, user)
     expect(await kind(user)).toBe('COMMUNITY')
     await act(boss, 'reset', { id: idOf(user) })
+    expect(await kind(user)).toBe('COMMUNITY')
+    // Only while the administrator lets people pick for free does a pick open anything.
+    await act(boss, 'settings', { openProfessional: true, community: [], blockedProviders: [], blockedIntegrations: [], notice: '' })
     expect(await kind(user)).toBe('PROFESSIONAL')
     await act(boss, 'settings', { openProfessional: false, community: [], blockedProviders: [], blockedIntegrations: [], notice: '' })
     expect(await kind(user)).toBe('COMMUNITY')

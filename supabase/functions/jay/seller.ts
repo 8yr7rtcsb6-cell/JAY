@@ -117,7 +117,7 @@ function same(one: string, other: string): boolean {
   return difference === 0
 }
 
-const NAMES: Record<SoldPlan, string> = { maker: 'JAY Maker', professional: 'JAY Professional' }
+const NAMES: Record<SoldPlan, string> = { maker: 'JAY Maker', professional: 'JAY Professional', enterprise: 'JAY Enterprise' }
 
 /** Null for a key that isn't one of Stripe's secret ones. */
 export function createSeller(key: string | undefined, { send = fetch, now = Date.now }: { send?: typeof fetch; now?: () => number } = {}): Seller | null {
@@ -192,7 +192,7 @@ export function createSeller(key: string | undefined, { send = fetch, now = Date
         throw error
       })
       if (kind === 'live' && account?.['charges_enabled'] === false) throw new SellerError('seller-closed', 403)
-      const prices = { maker: await pricesFor('maker'), professional: await pricesFor('professional') }
+      const prices = { maker: await pricesFor('maker'), professional: await pricesFor('professional'), enterprise: await pricesFor('enterprise') }
 
       const page = {
         business_profile: { headline: 'Your JAY plan' },

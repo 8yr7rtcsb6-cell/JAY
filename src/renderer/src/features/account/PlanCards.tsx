@@ -6,7 +6,7 @@ export function PlanCards(): React.JSX.Element {
   const access = usePlan((state) => state.access)
   const { state, busy, choose, buy, manage, cancel } = useAccount()
   // Someone who just signed in has to pick, even if this computer was on a plan before.
-  const isDecided = state?.email == null || access.selling === 'live' || access.decided !== null || access.subscription !== null
+  const isDecided = state?.email == null || !access.mayPick
   const current = isDecided ? access.plan : state?.mustChoose ? null : (state?.choice?.plan ?? null)
   return (
     <Plans

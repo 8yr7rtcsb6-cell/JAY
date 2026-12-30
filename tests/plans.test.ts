@@ -12,19 +12,28 @@ const paid: Subscription = { plan: 'professional', billing: 'annual', startedAt:
 const DAY = 86_400_000
 const standing = (change: Partial<Standing>, now = START): Standing => ({ role: null, access: null, given: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, selling: null, at: now, ...change })
 
-describe('while nobody is charged', () => {
+const FREE = { ...DEFAULT_APP, openProfessional: true }
+
+describe('before payments have started', () => {
+  it('opens nothing for a click, because plans cost money', () => {
+    for (const picked of [null, 'maker', 'professional', 'enterprise'] as const) expect(accessFor({ now: START, picked, standing: standing({}) })).toMatchObject({ plan: 'community', mayPick: false })
+    expect(DEFAULT_APP.openProfessional).toBe(false)
+  })
+})
+
+describe('while the administrator lets people pick for free', () => {
   it('gives Community to someone without an online account, whatever the file says', () => {
     for (const picked of [null, 'professional', 'enterprise'] as const) expect(accessFor({ now: START, picked })).toMatchObject({ plan: 'community', mayPick: false, selling: null })
   })
 
   it('locks nothing for someone who didn’t pick yet', () => {
-    const access = accessFor({ now: START, standing: standing({}) })
+    const access = accessFor({ now: START, standing: standing({ settings: FREE }) })
     expect(Object.values(access.premium).every(Boolean)).toBe(true)
     expect(access).toMatchObject({ plan: 'professional', selling: null, limits: { councilSeats: COUNCIL_ROLES.length } })
   })
 
   it('gives each plan what it says, for nothing', () => {
-    const of = (picked: PlanId): Access => accessFor({ now: START, picked, standing: standing({}) })
+    const of = (picked: PlanId): Access => accessFor({ now: START, picked, standing: standing({ settings: FREE }) })
     expect(of('community')).toMatchObject({ plan: 'community', limits: LIMITS.community, premium: { cad: false, machines: false, simulation: false } })
     expect(of('maker')).toMatchObject({ plan: 'maker', limits: LIMITS.maker, premium: { cad: true, simulation: true, council: false, machines: false } })
     expect(of('professional')).toMatchObject({ plan: 'professional', limits: LIMITS.professional, premium: { cad: true, council: true, machines: true }, subscription: null })
@@ -45,8 +54,8 @@ describe('while nobody is charged', () => {
     }
   })
 
-  it('can’t be used to pick Enterprise', () => {
-    expect(readChoice({ plan: 'enterprise', billing: 'annual', at: 1 })).toBeNull()
+  it('reads only plans there are', () => {
+    expect(readChoice({ plan: 'ultimate', billing: 'annual', at: 1 })).toBeNull()
     expect(readChoice({ plan: 'maker', billing: 'annual', at: 1 })).toMatchObject({ plan: 'maker' })
   })
 })
@@ -66,7 +75,7 @@ describe('once plans cost money', () => {
   })
 
   it('changes nothing for others while the owner tries it out', () => {
-    expect(accessFor({ now: START, picked: 'professional', standing: standing({ selling: 'test' }) })).toMatchObject({ plan: 'professional', mayPick: true, selling: 'test' })
+    expect(accessFor({ now: START, picked: 'professional', standing: standing({ selling: 'test', settings: FREE }) })).toMatchObject({ plan: 'professional', mayPick: true, selling: 'test' })
   })
 
   it('refuses with a message for the user, and notices a period that ends while JAY runs', () => {

@@ -26,7 +26,7 @@ export function AppRules({ saved, onChange, children }: { saved: AppSettings; ch
       <p className="mb-6 text-mute">These hold for everyone who is signed in online. Their JAY asks once an hour and when it starts. People without an online account have Community.</p>
       {children}
       <Group title="What people get for free">
-        <Switch label="Anyone may pick Maker or Professional for free" hint="Only counts while payments are off. Switched off, only people you give a plan to have one." checked={draft.openProfessional} onChange={(openProfessional) => change({ openProfessional })} />
+        <Switch label="Anyone may pick a plan for free" hint="Only counts while payments are off. Switched off, plans have to be bought, and only people you give one to have it for free." checked={draft.openProfessional} onChange={(openProfessional) => change({ openProfessional })} />
         <fieldset className="space-y-3">
           <legend className="mb-2 font-medium">Community also gets</legend>
           {PREMIUM_IDS.filter((id) => PREMIUM[id].ready).map((id) => (

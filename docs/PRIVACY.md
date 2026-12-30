@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.5.0, public beta.
+JAY Mark I, version 0.5.1, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, and no adverts. By itself it only asks GitHub whether there is a newer JAY, which you can switch off, and JAY's server if you have an online account. It contacts any other service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 

@@ -72,7 +72,7 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, rules = 
     const account = await remote.account()
     const choice = choices.get()
     // There is nothing to choose for someone whose plan was decided.
-    const mustChoose = account !== null && choice?.account !== account.id && rules().decided === null && rules().subscription === null
+    const mustChoose = account !== null && choice?.account !== account.id && rules().mayPick && rules().subscription === null
     return { email: account?.email ?? null, choice, mustChoose, mustSetPassword, confirmed: account?.confirmed ?? false, linked: account !== null && linked.get(), recovery: null }
   }
 
@@ -167,7 +167,7 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, rules = 
       if (plan !== 'community') {
         if (!account) throw new CloudCopyError(`Sign in first. JAY ${PLAN_SHORT[plan]} belongs to an account.`)
         // Once plans cost money, only a payment opens them. A click never does.
-        if (!rules().mayPick) throw new CloudCopyError(rules().selling === 'live' ? `JAY ${PLAN_SHORT[plan]} has to be bought.` : 'JAY’s administrator decides who has which plan, so you can’t pick it yourself.')
+        if (!rules().mayPick) throw new CloudCopyError(rules().selling === 'live' ? `JAY ${PLAN_SHORT[plan]} has to be bought.` : `JAY ${PLAN_SHORT[plan]} costs money, and JAY’s owner hasn’t started taking payments yet.`)
       }
       const choice = { plan, billing, at: now() }
       if (account) await remote.saveChoice(choice)
