@@ -8,6 +8,7 @@ import { Group } from '@/components/Group'
 import { Page } from '@/components/Page'
 import { Devices } from '@/features/account/Devices'
 import { Plans } from '@/features/account/Plans'
+import { TeamPanel } from '@/features/account/TeamPanel'
 import { OnlineEvents } from '@/features/account/OnlineEvents'
 import { OwnerForm } from '@/features/admin/OwnerSetup'
 import { Confirm } from '@/features/security/Confirm'
@@ -106,6 +107,9 @@ export function AccountPage({ me, onChange, onGone }: Props): React.JSX.Element 
       </Group>
       <Group title="Your plan" {...(access.mayPick ? { about: 'While plans are free, you pick one in JAY itself, under Settings, Online account and plans.' } : {})}>
         <Plans access={access} current={access.plan} signedIn waits={leaving} onBuy={(plan, billing) => void leaveFor(server.buy({ plan, billing }))} onManage={() => void leaveFor(server.manage())} />
+      </Group>
+      <Group title="Team">
+        <TeamPanel ask={server.team} onChange={onChange} isPaying={access.subscription !== null} />
       </Group>
       <Group title="Where you’re signed in">
         <Devices load={server.sessions} end={server.endSession} />

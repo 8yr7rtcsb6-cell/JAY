@@ -3,6 +3,7 @@ import { readAdminLog, readOverview, readStanding, readUsers, type AdminAction, 
 import { LOGIN_IDS, type LoginId } from '@shared/account'
 import type { WorkReply } from '@shared/engineering'
 import { readChoice, type Billing, type PlanId, type SoldPlan } from '@shared/plans'
+import { readTeamState, type TeamAction } from '@shared/team'
 import { NO_ANSWER, ODD_ANSWER, readAnswer, readOnlineEvents, readSessions, readStatus, type OnlineEvent, type OnlineSession } from '@shared/online'
 
 /** Whoever is signed in here. The browser keeps the sign-in in a cookie this page can't read. */
@@ -90,6 +91,7 @@ export const server = {
   /** Both give the address of Stripe's page. */
   buy: (order: { plan: SoldPlan; billing: Billing }) => ask('buy', order, payPage),
   manage: () => ask('manage', {}, payPage),
+  team: (action: TeamAction) => ask('team', action, readTeamState),
   stay: (stayDays: number) => ask('settings', { stayDays }, nothing),
   delete: (password: string) => ask('delete', { password }, nothing)
 }

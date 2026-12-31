@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.5.1
+# JAY Mark I — Version 0.6.0
 
 Public beta, December 2026. There are four plans. Community is free. Maker, Professional and Enterprise cost money.
 
@@ -27,6 +27,10 @@ The [user manual](USER_MANUAL.md) has the details.
 - **Updating itself was tried on Linux only.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.6.0
+
+- **Teams.** One Enterprise plan is for five people now: you, and up to four others you invite with a code. You see who is in your team and can remove anyone. It is under **Settings → Online account and plans**, and on JAY's web page
 
 ## New in 0.5.1
 

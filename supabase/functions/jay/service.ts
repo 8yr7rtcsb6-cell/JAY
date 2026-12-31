@@ -1,4 +1,4 @@
-import { isBilling, isSold, PLAN_IDS } from './plans.ts'
+import { isBilling, isSold, PLAN_IDS, TEAM_NAME_MAX, TEAM_SEATS } from './plans.ts'
 import type { Proofs } from './proofs.ts'
 import { cleanEmail, EMAIL_MAX, isEmail, PASSWORD, passwordProblem } from './rules.ts'
 import { checkPassword, fingerprint, hashPassword, newCode, newToken, readCode } from './secrets.ts'
@@ -9,7 +9,7 @@ import { SellerError, type Seller, type SellerSetup } from './seller.ts'
  * the database. It is plain `Request` in, `Response` out, so the tests run it with a Postgres of their own.
  */
 
-export const VERSION = '0.5.1'
+export const VERSION = '0.6.0'
 
 export interface Sql {
   /** Values as parameters only. */
@@ -93,6 +93,8 @@ function recoveryCode(value: unknown): string {
   if (!code) throw new Refusal('input')
   return code.replace(/.{4}(?=.)/g, '$&-')
 }
+/** A code for a team, which must never open an account. */
+const invitePrint = async (code: string): Promise<string> => fingerprint(`team ${readCode(code) ?? ''}`)
 const codePrint = async (code: string): Promise<string> => fingerprint(`recovery ${readCode(code) ?? ''}`)
 
 function networkOf(ip: string): { address: string; network: string } {
@@ -441,6 +443,32 @@ export function createService({ sql, proofs, gatewayKey, seller = null, home = '
       return { paying: await isPaying(session.account), standing: await standing(session.account) }
     },
 
+    /** Looks at someone's team or changes it. Always answers with the team as it is now. */
+    async team(session, input) {
+      const action = text(input, 'action', 20)
+      let code: string | null = null
+      if (action !== 'look') {
+        const change: Record<string, string> = {}
+        if (action === 'make' || action === 'rename') change['name'] = text(input, 'name', TEAM_NAME_MAX)
+        if (action === 'uninvite' || action === 'remove') change['id'] = id(input)
+        if (action === 'invite') {
+          await take([{ name: `invite|${session.account}`, free: 30, times: [HOUR, 60, HOUR] }])
+          code = newCode()
+          change['hash'] = await invitePrint(code)
+        }
+        if (action === 'join') {
+          await take([{ name: `join|${session.account}`, free: 10, times: [HOUR, 60, HOUR] }, ...perNetwork('join', 30, session.origin)])
+          const given = readCode(text(input, 'code', 100))
+          if (!given) throw new Refusal('team-code')
+          change['hash'] = await invitePrint(given)
+        }
+        const done = await value<Input>('select private.change_team($1::uuid, $2, $3::text::jsonb, $4::int) as value', [session.account, action, JSON.stringify(change), TEAM_SEATS])
+        if (typeof done?.['error'] === 'string') throw new Refusal(done['error'], 409)
+        if (typeof done?.['type'] === 'string') await note(done['type'], session.account, session.origin, String(done['detail'] ?? ''))
+      }
+      return { ...(await value<Input>('select private.team_of($1::uuid, $2::int) as value', [session.account, TEAM_SEATS])), code }
+    },
+
     async claim(session, input) {
       await take([{ name: `claim|${session.account}`, free: 5, times: [HOUR, 60, HOUR] }, ...perNetwork('claim', 10, session.origin)])
       return admin(await value<Input>('select private.claim($1::uuid, $2, $3) as value', [session.account, isFresh(session), text(input, 'code', 100)]))
@@ -453,6 +481,13 @@ export function createService({ sql, proofs, gatewayKey, seller = null, home = '
       const before = Date.now()
       const answer = admin(await value('select private.administer($1::uuid, $2, $3, $4::text::jsonb) as value', [session.account, isFresh(session), action, JSON.stringify(question)]))
       if (action === 'overview' && isRecord(answer)) return { ...answer, sellerKey: seller?.mode ?? null }
+      if (action === 'users' && isRecord(answer) && Array.isArray(answer['users'])) {
+        const users = answer['users'].filter(isRecord)
+        const teams = await sql.query<{ account: string; name: string; owner: boolean }>(
+          `select a.id as account, t.name, t.owner = a.id as owner from private.accounts a left join private.team_members m on m.account = a.id join private.teams t on t.id = m.team or t.owner = a.id
+           where a.id in (select x::uuid from json_array_elements_text($1::text::json) x)`, [JSON.stringify(users.map((user) => user['id']))])
+        return { ...answer, users: users.map((user) => ({ ...user, team: teams.find(({ account }) => account === user['id']) ?? null })) }
+      }
       return action === 'status' && isRecord(answer) ? { ...answer, version: VERSION, databaseMs: Date.now() - before } : answer
     },
 

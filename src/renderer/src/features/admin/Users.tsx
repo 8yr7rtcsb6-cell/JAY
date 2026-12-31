@@ -36,6 +36,8 @@ function choicesFor({ role, access, suspended, sessions }: AdminUser, myRole: Ad
 const paidText = ({ plan, billing, paidUntil, state }: NonNullable<AdminUser['paid']>): string =>
   `Pays ${priceText(PRICES[plan][billing])} a ${billing === 'annual' ? 'year' : 'month'} for ${PLAN_SHORT[plan]}, ${{ active: 'next on', ending: 'cancelled, ends on', unpaid: 'payment failed, ends on' }[state]} ${day.format(paidUntil)}`
 
+const teamText = ({ name, isOwner }: NonNullable<AdminUser['team']>): string => `${isOwner ? 'Has the team' : 'In the team'} “${name}”`
+
 const planText = ({ role, access, given, until, picked, suspended }: AdminUser): string =>
   suspended
     ? 'Suspended, has Community'
@@ -52,7 +54,7 @@ const planText = ({ role, access, given, until, picked, suspended }: AdminUser):
             : 'No plan picked yet'
 
 function Row({ user, myRole, onPick }: { user: AdminUser; myRole: AdminRole; onPick: (kind: Kind) => void }): React.JSX.Element {
-  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended, plan, sessions, paid } = user
+  const { email, role, note, createdAt, lastSignIn, confirmed, access, suspended, plan, sessions, paid, team } = user
   const name = email || 'Hidden email'
   return (
     <li className="py-3">
@@ -61,6 +63,7 @@ function Row({ user, myRole, onPick }: { user: AdminUser; myRole: AdminRole; onP
       </p>
       <p className={`text-sm ${suspended || access === 'revoked' ? 'text-amber' : 'text-mute'}`}>
         {paid && !suspended && access !== 'granted' ? paidText(paid) : [planText(user), paid && paidText(paid)].filter((part) => part).join('. ')}
+        {team && `. ${teamText(team)}`}
         {note && `. ${note}`}
       </p>
       <p className="text-sm text-mute">

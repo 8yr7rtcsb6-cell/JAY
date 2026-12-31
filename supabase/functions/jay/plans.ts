@@ -17,5 +17,9 @@ export const PRICES: Record<SoldPlan, Record<Billing, number>> = {
 }
 export const CURRENCY = 'GBP'
 
+/** How many people share one Enterprise plan, with the one who has it. */
+export const TEAM_SEATS = 5
+export const TEAM_NAME_MAX = 60
+
 export const isSold = (plan: unknown): plan is SoldPlan => SOLD.some((id) => id === plan)
 export const isBilling = (billing: unknown): billing is Billing => billing === 'monthly' || billing === 'annual'

@@ -73,7 +73,9 @@ Community is free. Maker, Professional and Enterprise cost money. Until you star
 
 **What stays your job:** being old enough for a contract with Stripe, or having someone who is, terms for buyers, refunds, and taxes. Prices are shown as including tax, but JAY neither works it out nor pays it. In many countries, selling something digital to a private person means VAT where they live. Ask someone who knows, before you go live.
 
-The prices are in `supabase/functions/jay/plans.ts`, for the server and for JAY. People who already pay keep the price they started with.
+**Teams:** five people share one Enterprise plan, also one you gave away. In **Users** you see who is in which team. Suspending the owner of a team closes its plan for everyone in it.
+
+The prices and the size of a team are in `supabase/functions/jay/plans.ts`, for the server and for JAY. People who already pay keep the price they started with.
 
 ## New versions
 

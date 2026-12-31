@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.5.1, public beta.
+JAY Mark I, version 0.6.0, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, and no adverts. By itself it only asks GitHub whether there is a newer JAY, which you can switch off, and JAY's server if you have an online account. It contacts any other service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 
@@ -63,7 +63,7 @@ JAY sees only the folders you allow under **Computer**, and starts only the appl
 
 They are optional. An account can also stay on one computer, and then nobody hears of it.
 
-JAY's server keeps your email address, a hash of your password made with Argon2id, a hash of your recovery code, your plan, your customer number at Stripe if you ever subscribed, and where you are signed in. For 180 days it also keeps when someone signed in or tried to, with the kind of device and the first half of the network address. JAY's administrators can see all of that except the hashes. It never gets your work, your API keys or what you say to JAY, unless you switch on the cloud copy, and API keys never even then.
+JAY's server keeps your email address, a hash of your password made with Argon2id, a hash of your recovery code, your plan, your customer number at Stripe if you ever subscribed, the team you are in, and where you are signed in. The owner of a team sees the email addresses of the people in it and since when they are, and they see the owner's. For 180 days it also keeps when someone signed in or tried to, with the kind of device and the first half of the network address. JAY's administrators can see all of that except the hashes. It never gets your work, your API keys or what you say to JAY, unless you switch on the cloud copy, and API keys never even then.
 
 The web page uses cookies only to keep you signed in and to finish a sign-in by email. **The cloud copy is not end-to-end encrypted:** other users can't read it, but whoever runs the project could. If that bothers you, don't use it, or use a project of your own.
 

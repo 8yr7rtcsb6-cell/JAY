@@ -42,6 +42,8 @@ export interface Standing {
   until: number | null
   suspended: boolean
   settings: AppSettings
+  /** The team they are in, or made. */
+  team: { name: string; owner: string; isOwner: boolean; isOpen: boolean } | null
   /** A paid period the server vouches for. */
   subscription: Subscription | null
   /** Whether plans cost money, for this person. */
@@ -79,8 +81,16 @@ const planOf = (value: unknown): PlanId | null => PLAN_IDS.find((id) => id === v
 /** A server from before there were four plans only says that something was given. */
 const givenOf = ({ given, access }: Record<string, unknown>): PlanId | null => planOf(given) ?? (access === 'granted' ? 'professional' : null)
 const sellingOf = (value: unknown): Standing['selling'] => (value === 'test' || value === 'live' ? value : null)
+const teamOf = (value: unknown): Standing['team'] => (isRecord(value) ? { name: textOf(value['name']), owner: textOf(value['owner']), isOwner: value['isOwner'] === true, isOpen: value['isOpen'] === true } : null)
+/** Since there are teams, `gift` is what the administrator gave. The older words also stand for a place in a team. */
+const giftOf = (value: Record<string, unknown>): Pick<Standing, 'access' | 'given' | 'until'> => {
+  if (!('gift' in value)) return { access: givenOf(value) ? 'granted' : accessOf(value['access']), given: givenOf(value), until: numberOr(value['until']) }
+  const gift = isRecord(value['gift']) ? value['gift'] : null
+  const given = planOf(gift?.['plan'])
+  return { access: given ? 'granted' : value['access'] === 'revoked' ? 'revoked' : null, given, until: numberOr(gift?.['until']) }
+}
 export const readStanding = (value: unknown, at: number): Standing | null =>
-  isRecord(value) ? { role: roleOf(value['role']), access: givenOf(value) ? 'granted' : accessOf(value['access']), given: givenOf(value), until: numberOr(value['until']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['pays'] ?? value['paid']), selling: sellingOf(value['selling']), at } : null
+  isRecord(value) ? { role: roleOf(value['role']), ...giftOf(value), team: teamOf(value['team']), suspended: value['suspended'] === true, settings: readAppSettings(value['settings']), subscription: subscriptionOf(value['pays'] ?? value['paid']), selling: sellingOf(value['selling']), at } : null
 
 export interface AdminOverview {
   role: AdminRole
@@ -117,6 +127,8 @@ export interface AdminUser {
   role: AdminRole | null
   access: Standing['access']
   given: PlanId | null
+  /** The team they are in, or made. */
+  team: { name: string; isOwner: boolean } | null
   /** What they pay for. */
   paid: Subscription | null
   until: number | null
@@ -141,6 +153,7 @@ export function readUsers(value: unknown): UserPage {
     users: users.map((user) => ({
       id: textOf(user['id']), email: textOf(user['email']), createdAt: numberOr(user['createdAt']) ?? 0, lastSignIn: numberOr(user['lastSignIn']), confirmed: user['confirmed'] === true,
       picked: planOf(user['wish'] ?? user['picked']), given: givenOf(user), paid: subscriptionOf(user['paid']),
+      team: isRecord(user['team']) ? { name: textOf(user['team']['name']), isOwner: user['team']['owner'] === true } : null,
       role: roleOf(user['role']), access: givenOf(user) ? 'granted' : accessOf(user['access']), until: numberOr(user['until']), note: textOf(user['note']), suspended: user['suspended'] === true,
       plan: planOf(user['level']) ?? (user['plan'] === 'PROFESSIONAL' ? 'professional' : 'community'), sessions: numberOr(user['sessions']) ?? 0
     }))

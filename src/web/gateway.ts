@@ -39,7 +39,7 @@ const PAGE_HEADERS = {
 
 /** Everything the page needs. The cloud copy belongs to the program and isn't reachable from here. */
 const ROUTES = new Set([
-  'register', 'sign-in', 'recover', 'email/start', 'email/finish', 'me', 'sign-out', 'sign-out-all', 'sessions', 'session/end', 'activity', 'prove', 'password', 'recovery-code', 'choice', 'buy', 'manage', 'settings', 'delete', 'claim', 'admin'
+  'register', 'sign-in', 'recover', 'email/start', 'email/finish', 'me', 'sign-out', 'sign-out-all', 'sessions', 'session/end', 'activity', 'prove', 'password', 'recovery-code', 'choice', 'buy', 'manage', 'settings', 'delete', 'claim', 'team', 'admin'
 ])
 const ENDS = new Set(['sign-out', 'sign-out-all', 'delete'])
 

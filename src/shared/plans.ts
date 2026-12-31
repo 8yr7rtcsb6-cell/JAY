@@ -1,8 +1,8 @@
 import type { Standing } from './admin'
 
-import { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, type Billing, type PlanId, type SoldPlan } from '../../supabase/functions/jay/plans'
+import { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, TEAM_NAME_MAX, TEAM_SEATS, type Billing, type PlanId, type SoldPlan } from '../../supabase/functions/jay/plans'
 
-export { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, type Billing, type PlanId, type SoldPlan }
+export { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, TEAM_NAME_MAX, TEAM_SEATS, type Billing, type PlanId, type SoldPlan }
 
 /**
  * What belongs to which plan. This is the only list: the main process decides from it, and Settings shows it.
@@ -65,6 +65,7 @@ export const PLAN_FEATURES: Record<PlanId, readonly Feature[]> = {
   maker: [PREMIUM.cad, { name: 'Longer simulations', about: `Runs of up to ${LIMITS.maker.simulationSeconds} seconds instead of ${LIMITS.community.simulationSeconds}.` }],
   professional: [PREMIUM.council, PREMIUM.machines, { name: 'Extended simulations', about: `Runs of up to ${LIMITS.professional.simulationSeconds} seconds.` }, PREMIUM.automation],
   enterprise: [
+    { name: 'A team', about: `You and up to ${TEAM_SEATS - 1} others share the plan. You decide who is in it.` },
     { name: 'The longest simulations', about: `Runs of up to ${LIMITS.enterprise.simulationSeconds / 60} minutes.` }
   ]
 }
@@ -109,8 +110,8 @@ export interface Access {
   /** `test` is for the owner to try the payments out. */
   selling: 'test' | 'live' | null
   plan: PlanId
-  /** What JAY's administrator decided about this account, when that is what counts. */
-  decided: 'granted' | 'revoked' | 'suspended' | null
+  /** Where the plan comes from when nobody bought it here: JAY's administrator decided, or a team shares its own. */
+  decided: 'granted' | 'revoked' | 'suspended' | 'team' | null
   /** When a grant ends. Null for never. */
   until: number | null
   /** Whether they may pick a plan for nothing. */
@@ -150,10 +151,12 @@ export function accessFor({ now, picked = null, standing = null, preview = null 
         : null
   const closed = standing?.suspended ? 'suspended' : standing?.access === 'revoked' ? 'revoked' : null
   const paid = subscription?.plan ?? 'community'
+  const shared: PlanId = isGift && standing.team?.isOpen && !standing.team.isOwner ? 'enterprise' : 'community'
   // A small gift doesn't take away a larger plan they pay for.
-  const decided = closed ?? (gift && rankOf(gift) >= rankOf(paid) ? 'granted' : null)
-  const mayPick = standing !== null && selling !== 'live' && closed === null && gift === null && !subscription && standing.settings.openProfessional
-  const theirs: readonly PlanId[] = closed ? [] : [gift ?? 'community', paid, mayPick ? (picked ?? 'professional') : 'community']
+  const own = gift && rankOf(gift) >= rankOf(paid) ? gift : paid
+  const decided = closed ?? (rankOf(shared) > rankOf(own) ? 'team' : gift === own ? 'granted' : null)
+  const mayPick = standing !== null && selling !== 'live' && closed === null && gift === null && shared === 'community' && !subscription && standing.settings.openProfessional
+  const theirs: readonly PlanId[] = closed ? [] : [gift ?? 'community', paid, shared, mayPick ? (picked ?? 'professional') : 'community']
   const plan = theirs.reduce<PlanId>((best, next) => (rankOf(next) > rankOf(best) ? next : best), 'community')
   const extra = (id: PremiumId): boolean => standing?.settings.community.includes(id) ?? false
   const premium = Object.fromEntries(PREMIUM_IDS.map((id) => [id, has(plan, id) || extra(id)])) as Record<PremiumId, boolean>

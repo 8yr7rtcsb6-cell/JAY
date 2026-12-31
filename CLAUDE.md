@@ -404,6 +404,8 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 - **A message from Stripe is only a hint.** `hear` checks its signature and age, then asks Stripe for the customer's subscriptions and stores the answer (`private.record_payment`). So a repeated, late or invented message changes nothing. `buy/check` and an overdue renewal ask the same way, in case a message was lost. Nothing else writes `private.subscriptions`.
 - JAY opens only `checkout.stripe.com` and `billing.stripe.com`. Deleting an account ends its subscriptions at Stripe first, and stops if that fails.
 - Prices change by adding: a new amount becomes a new price with its own lookup key, and people who already pay keep theirs.
+- **Teams** (`20270101090000_teams.sql`, `shared/team.ts`, `account/TeamPanel.tsx`): five people share one Enterprise plan. `private.own_level` is what someone has by themselves, `level_of` counts their team too. Whether a team is open, and whether someone may make one or invite, depends on `own_level` only, or people could pass on what they borrowed. Codes are stored as fingerprints with a prefix of their own, so they never open an account. Only the owner of a team learns who is in it.
+- To JAY before 0.6, a place in a team looks like a gift (`access`, `given`). `gift` and `team` have the truth.
 - After changing a request to Stripe, run it against `stripe-mock` with the version in `API_VERSION`. It refuses unknown fields. `tests/stripe.ts` doesn't.
 - JAY 0.5.0 doesn't know that Enterprise can be bought, so `paid` says Professional for it. `pays` has the truth.
 - JAY 0.4 and older only know Community and Professional. `standing_of` still answers in their words (`access`, `openProfessional`, `subscription`) beside the new ones.
@@ -415,7 +417,7 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 
 ### Releases
 
-This is **JAY Mark I, version 0.5.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.6.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.

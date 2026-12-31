@@ -32,6 +32,7 @@ import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } fro
 import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
 import type { Access, Billing, PlanChoice, SoldPlan } from './plans'
+import type { TeamAction, TeamState } from './team'
 import type { OnlineEvent, OnlineSession, ServerStatus } from './online'
 import type { AdminAction, AdminEvent, AdminOverview, Standing, UserFilter, UserPage } from './admin'
 import type { CloudProviderId } from './providers'
@@ -242,6 +243,7 @@ export const IPC = {
   accountChoose: 'account:choose',
   accountBuy: 'account:buy',
   accountManage: 'account:manage',
+  accountTeam: 'account:team',
   copySignOut: 'copy:sign-out',
   copySync: 'copy:sync',
   copyErase: 'copy:erase',
@@ -563,6 +565,8 @@ export interface JayApi {
     buy(order: { plan: SoldPlan; billing: Billing }): Promise<WorkReply<boolean>>
     /** Opens Stripe's page for changing and cancelling. */
     manage(): Promise<WorkReply<void>>
+    /** Looks at the team someone shares Enterprise with, or changes it. */
+    team(action: TeamAction): Promise<WorkReply<TeamState>>
   }
   /** JAY's own administration, for online accounts. The database refuses whoever isn't an administrator. */
   admin: {

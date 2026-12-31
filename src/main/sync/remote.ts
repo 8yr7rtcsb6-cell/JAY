@@ -3,6 +3,7 @@ import type { Credentials } from '@shared/cloudCopy'
 import { LOCAL_ONLY } from '@shared/endpoint'
 import { NO_ANSWER, ODD_ANSWER, readAnswer, readSessions, type OnlineSession } from '@shared/online'
 import { readChoice, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
+import { readTeamState, type TeamAction, type TeamState } from '@shared/team'
 import type { Vault } from '../cloud/vault'
 import { isRecord } from '../services/guards'
 
@@ -82,6 +83,8 @@ export interface Remote {
   sendLink: (email: string, back: string, challenge: string) => Promise<void>
   /** Without the old one only right after a link in an email. */
   setPassword: (change: { password: string; next: string }) => Promise<void>
+  /** Looks at their team, or changes it. */
+  team: (action: TeamAction) => Promise<TeamState>
   sessions: () => Promise<OnlineSession[]>
   endSession: (id: string) => Promise<void>
   /** Ends every sign-in of this account, also on other computers. */
@@ -213,6 +216,7 @@ export function createRemote({ project, vault, mayConnect }: Options): Remote {
     saveChoice: async (choice) => void (await own('choice', choice)),
     sendLink: async (email, back, challenge) => void (await call('email/start', { email, back, challenge })),
     setPassword: async (change) => void (await own('password', change)),
+    team: async (action) => readTeamState(await own('team', action)),
     sessions: async () => readSessions(await own('sessions')),
     endSession: async (id) => void (await own('session/end', { id })),
 

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AccountPanel } from '@/features/account/SignIn'
+import { TeamPanel } from '@/features/account/TeamPanel'
 import { PlanCards } from '@/features/account/PlanCards'
 import { useAccount } from '@/stores/account'
 import { OwnerSetup } from '@/features/admin/OwnerSetup'
@@ -28,6 +29,11 @@ export function PlanSettings(): React.JSX.Element {
       <Group title="Plans" {...(mustChoose && access.mayPick ? { about: 'Pick the one you want. You can change it here at any time.' } : {})}>
         <PlanCards />
       </Group>
+      {isIn && (
+        <Group title="Team">
+          <TeamPanel ask={window.jay.account.team} onChange={() => useAdmin.getState().refresh()} isPaying={access.subscription !== null} />
+        </Group>
+      )}
       <Group title="What a plan never changes">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>What Claude, ChatGPT or another service charges for your API key is between you and that service. No plan includes it, and JAY adds nothing to it.</li>

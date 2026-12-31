@@ -28,6 +28,14 @@ const REASONS: Record<string, string> = {
   'not-selling': 'Plans can’t be bought at the moment. Nothing was charged.',
   'no-buying': 'JAY’s administrator closed this for your account, so you can’t buy a plan. Nothing was charged.',
   'no-payments': 'There is no payment for this account to manage.',
+  'in-team': 'You are in a team already. Leave it or end it first.',
+  'no-team': 'You aren’t in this team any more.',
+  'team-plan': 'Only someone with JAY Enterprise of their own can do this.',
+  'team-name': 'Give the team a name.',
+  'team-code': 'That code isn’t right, was used already, or ran out. Ask for a new one.',
+  'team-full': 'The team is full. Remove someone or withdraw a code first.',
+  'team-paused': 'The owner of this team has no Enterprise plan at the moment, so nobody can join.',
+  'team-closed': 'JAY’s administrator closed this for your account, so you can’t join a team.',
   paying: 'They pay for a plan. End that in Stripe first, or they would go on paying.',
   seller: 'Stripe, which takes the payments, didn’t answer as expected. Nothing was changed here. Try again in a moment.',
   'no-seller': 'The server has no Stripe key yet. Save it in Supabase under Edge Functions, Secrets, as STRIPE_SECRET_KEY.',
@@ -91,7 +99,13 @@ export const ONLINE_EVENTS: Record<string, string> = {
   'subscription-changed': 'Paid plan changed',
   'subscription-cancelled': 'Paid plan cancelled, runs until the end of its period',
   'payment-failed': 'Payment failed',
-  'subscription-ended': 'Paid plan ended'
+  'subscription-ended': 'Paid plan ended',
+  'team-made': 'Team made',
+  'team-invited': 'Code for the team made',
+  'team-joined': 'Joined a team',
+  'team-left': 'Left the team',
+  'team-removed': 'Taken out of a team by its owner',
+  'team-ended': 'Team ended'
 }
 /** Worth a second look. */
 export const ONLINE_ALERTS = ['sign-in-failed', 'recovery-failed', 'recovered', 'mail-failed', 'payment-failed']

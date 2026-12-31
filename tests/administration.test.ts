@@ -279,7 +279,7 @@ describe('JAY itself', () => {
 describe('what a decision does to the plan', () => {
   const now = Date.parse('2027-05-01T00:00:00Z')
   const paid: Subscription = { plan: 'professional', billing: 'monthly', startedAt: now, paidUntil: periodEnd(now, 'monthly'), state: 'active' }
-  const standing = (change: Partial<Standing>): Standing => ({ role: null, access: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, given: change.access === 'granted' ? 'professional' : null, selling: null, at: now, ...change })
+  const standing = (change: Partial<Standing>): Standing => ({ role: null, team: null, access: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, given: change.access === 'granted' ? 'professional' : null, selling: null, at: now, ...change })
   const planOf = (change: Partial<Standing>, isSold = false, picked: PlanId | null = 'professional'): string => accessFor({ now, picked, standing: standing({ ...change, selling: isSold ? 'live' : null }) }).plan
 
   it('gives Professional whatever was picked, also once JAY costs money', () => {

@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { LOGIN_IDS, type LoginId } from '@shared/account'
 import { IPC } from '@shared/ipc'
 import { isBilling, isSold, readChoice, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
+import { parseTeamAction } from '@shared/team'
 import type { Account } from '../account/account'
 import { isRecord } from '../services/guards'
 import { parseAccountId, parseNewPassword } from './auth'
@@ -68,4 +69,5 @@ export function registerAccount(handle: Handle, account: Account): void {
     })
   )
   handle(IPC.accountManage, () => reply(account.manage))
+  handle(IPC.accountTeam, (_, input) => reply(async () => account.team(parseTeamAction(input))))
 }

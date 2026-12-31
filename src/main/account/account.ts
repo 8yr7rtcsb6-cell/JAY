@@ -2,6 +2,7 @@ import type { AccountState, LoginId } from '@shared/account'
 import type { Credentials } from '@shared/cloudCopy'
 import type { OnlineSession } from '@shared/online'
 import { PLAN_SHORT, type Access, type Billing, type PlanChoice, type SoldPlan } from '@shared/plans'
+import type { TeamAction, TeamState } from '@shared/team'
 import type { ChoiceStore } from '../plan/choice'
 import { CloudCopyError, type Arrival, type Remote } from '../sync/remote'
 import { signInWithBrowser, signInWithMail, type BrowserLogin } from './browser'
@@ -37,6 +38,8 @@ export interface Account {
   buy: (order: { plan: SoldPlan; billing: Billing }) => Promise<boolean>
   /** Opens Stripe's page for changing, cancelling and invoices. */
   manage: () => Promise<void>
+  /** Looks at their team, or changes it. */
+  team: (action: TeamAction) => Promise<TeamState>
 }
 
 interface Dependencies {
@@ -196,6 +199,7 @@ export function createAccount({ remote, choices, openBrowser, onSignIn, rules = 
       }),
     async manage() {
       await openBrowser(payPage(await remote.manage()))
-    }
+    },
+    team: (action) => remote.team(action)
   }
 }

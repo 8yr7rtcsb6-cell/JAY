@@ -45,6 +45,7 @@ function fakeCloud(): { rows: Map<string, RemoteItem>; remote: (user?: string) =
       loginAddress: () => '',
       buy: async () => '',
       manage: async () => '',
+      team: async () => ({ team: null, mayMake: false, code: null }),
       hasPaid: async () => false,
       saveChoice: async () => undefined,
       signOut: async () => undefined,

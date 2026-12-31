@@ -77,6 +77,7 @@ export function Plans({ access, current, signedIn, waits, isPaying = false, usua
       {decided === 'granted' && (
         <p role="status" className="text-cyan">You have {PLAN_NAMES[mine]} for free{until === null ? '' : ` until ${day.format(until)}`}, from JAY’s administrator.</p>
       )}
+      {decided === 'team' && <p role="status" className="text-cyan">You have {PLAN_NAMES[mine]} through your team.{subscription && ' You also pay for a plan of your own. Cancel it if you don’t need both.'}</p>}
       {decided === 'revoked' && <p role="status" className="text-amber">JAY’s administrator set this account to Community. Your work stays yours, and you can open, export and delete all of it.</p>}
       {decided === 'suspended' && <p role="status" className="text-amber">JAY’s administrator suspended this account. JAY works as Community, and nothing new goes to your cloud copy. Your work stays yours.</p>}
       {signedIn && !selling && !decided && !subscription && !mayPick && <p role="status">You can’t subscribe yet, because payments aren’t switched on. Community is free and works now.</p>}

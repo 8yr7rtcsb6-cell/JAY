@@ -10,7 +10,7 @@ const at = (text: string): number => Date.parse(text)
 const START = at('2027-03-10T14:25:30Z')
 const paid: Subscription = { plan: 'professional', billing: 'annual', startedAt: START, paidUntil: periodEnd(START, 'annual'), state: 'active' }
 const DAY = 86_400_000
-const standing = (change: Partial<Standing>, now = START): Standing => ({ role: null, access: null, given: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, selling: null, at: now, ...change })
+const standing = (change: Partial<Standing>, now = START): Standing => ({ role: null, team: null, access: null, given: null, until: null, suspended: false, settings: DEFAULT_APP, subscription: null, selling: null, at: now, ...change })
 
 const FREE = { ...DEFAULT_APP, openProfessional: true }
 

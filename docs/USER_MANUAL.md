@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.5.1, public beta.
+JAY Mark I, version 0.6.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -466,11 +466,19 @@ There are four plans. Each has everything of the one before:
 | **Community** | Free | Local AI, a council of three, voice, camera vision, hand tracking, 3D modelling and exact parts, simulated machines, simulations of up to 10 seconds, your own API keys, projects and the cloud copy |
 | **Maker** | £4.99 a month or £49.99 a year | Drawings, overlap checks, STEP import and editing with Blender. Simulations of up to 30 seconds |
 | **Professional** | £9.99 a month or £99.99 a year | All five specialists in the council, real machines and OrcaSlicer, simulations of up to 60 seconds. Automation is planned, but not built yet |
-| **Enterprise** | £19.99 a month or £199.99 a year | Simulations of up to 3 minutes |
+| **Enterprise** | £19.99 a month or £199.99 a year | A team: you and up to 4 others share the plan. Simulations of up to 3 minutes |
 
 Community is free and needs no online account. The others cost money and belong to an online account, which is free to create. JAY's administrator can also give someone a plan for free. If **Settings → Online account and plans** says that payments aren't switched on yet, nobody can subscribe until JAY's owner starts them.
 
 **Subscribing:** press **Subscribe**, and pay on the page of Stripe that opens in your browser. JAY never sees your card. The plan opens by itself a few seconds later, on all your computers. It renews until you cancel. With **Manage or cancel** you can change the plan, the card, or cancel. A cancelled plan runs to the end of what you paid for. If a renewal fails, Stripe tries again for a while, and your plan stays open for a week.
+
+**A team** shares one Enterprise plan between five people, you included. It costs nothing extra:
+
+1. Under **Settings → Online account and plans → Team**, give it a name and press **Make a team**
+2. Press **Invite someone** and send the code to that person yourself. It works once, for seven days, and JAY shows it only that one time
+3. They sign in online, enter the code in the same place and press **Join the team**. They have Enterprise at once
+
+You see the email addresses of your people and can remove them at any time. They see the team's name and your address, but not each other. Nobody sees anyone's work: a team shares the plan, not projects. If your Enterprise plan ends, the team's does too. It opens again when you have the plan again. Someone in a team can't pass the plan on, and can be in only one team. A plan they pay for themselves goes on until they cancel it.
 
 Whatever plan you have, you can open, export and delete your own work, and watch, pause and stop your machines.
 
