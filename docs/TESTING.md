@@ -1,6 +1,6 @@
 # What is tested, and what isn't
 
-JAY Mark I, version 0.6.0, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
+JAY Mark I, version 0.6.1, public beta. Everything here was checked by automatic tests and by scripts that used the real program, on **one Linux computer without a graphics card, camera, microphone or loudspeaker**: Ubuntu 24.04 in a container. No person outside of the project has tested JAY yet, and nobody has checked its security independently.
 
 ## Simulated, not real
 
@@ -48,6 +48,8 @@ JAY Mark I, version 0.6.0, public beta. Everything here was checked by automatic
 - Everything without internet, and local-only mode: no connection left the computer
 - Speech recognition with Whisper, voices with Piper, and “Hey JAY”, with recorded and computer-made speech
 - Hand tracking on photos and renderings. Without a graphics card it managed about 14 pictures a second
+- Turning the camera on and off in words, alone and together with a new shape, and the refusal when it is switched off under Privacy
+- 3D views when the graphics card refuses a picture, for a moment and for longer. The refusal was made by hand, because this computer has no graphics card
 - Camera controls and the permission for every picture, with an artificial camera
 - JAY's own CAD engine: volumes worked out by hand, 23 parts and 36 STEP files compared with FreeCAD, and STEP, 3MF and STL files from JAY opened there. It has not seen files from SolidWorks, Fusion, Onshape or other programs yet
 - Blender 4.0 and OrcaSlicer on Linux

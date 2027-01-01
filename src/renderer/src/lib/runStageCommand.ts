@@ -7,6 +7,7 @@ import { isShape, labelOf } from '@/features/stage/objects'
 import { reveal, viewAxes } from '@/features/stage/ViewControls'
 import { useAssets } from '@/stores/assets'
 import { useStudio } from '@/stores/studio'
+import { useUi } from '@/stores/ui'
 import { readStageCommand, type Direction, type SideLength, type StageCommand, type Target } from './stageCommands'
 import { isWorkspaceOpen } from './workspaceView'
 
@@ -201,14 +202,19 @@ export function explainRefusal(error: unknown): string {
 }
 
 /**
- * Carries out a plain instruction while the 3D workspace is on screen, without an AI model, and
+ * Carries out a plain instruction for the 3D workspace without an AI model, and
  * returns what to say. Null when it isn't one, or when it names something that isn't there. Then
  * the AI gets it.
  */
 export async function runStageCommand(text: string): Promise<string | null> {
-  if (!isWorkspaceOpen()) return null
   const command = readStageCommand(text)
   if (!command) return null
+  if (!isWorkspaceOpen()) {
+    // "Create a metal sphere" can't mean anything else, except where things are also made of shapes.
+    const { section, go } = useUi.getState()
+    if (command.do !== 'create' || section === 'cad' || section === 'forge') return null
+    go('studio')
+  }
   try {
     return await carryOut(command)
   } catch (error) {

@@ -6,6 +6,7 @@ import { MAX_CONTEXT_LENGTH, MAX_QUESTION_LENGTH, MIN_MEMBERS, type CouncilSessi
 import { mayBeGap, mayFit } from '@shared/skillWords'
 import { hearDecision, hearMemory } from '@shared/remember'
 import type { AssistantErrorCode, AssistantEvent, Conversation, Message } from '@shared/types'
+import { readCameraRequest } from '@/lib/cameraWords'
 import { toContext, toTurns } from '@/lib/history'
 import { currentSeating } from '@/lib/modes'
 import { persist } from '@/lib/persist'
@@ -21,6 +22,8 @@ import { picturesOf, usePictures, type Given } from './pictures'
 import { useProjects } from './projects'
 import { useSpeaker } from './speaker'
 import { useSystem } from './system'
+import { useUi } from './ui'
+import { useVision } from './vision'
 
 const TITLE_LENGTH = 60
 /** While a reply comes in, it is saved this often. */
@@ -201,6 +204,18 @@ export const useChat = create<ChatState>()((set, get) => {
         get().report(text, 'Pick what I may look at above the message box. Then send your question.', 'Computer')
         useComputer.getState().openPicker(true)
         set({ draft: text })
+        return
+      }
+      const camera = isPlain ? readCameraRequest(text) : null
+      if (camera) {
+        const said = useVision.getState().turn(camera.on)
+        // The Dashboard shows the camera and the workspace together.
+        if (camera.rest) useUi.getState().go('dashboard')
+        else if (camera.on && useUi.getState().section !== 'dashboard') useUi.getState().go('vision')
+        const more = camera.rest ? await runStageCommand(camera.rest) : ''
+        get().report(text, [said, more].filter(Boolean).join(' '), 'Camera')
+        // Whatever needs an AI gets one, on its own.
+        if (more === null) await get().ask(camera.rest, options)
         return
       }
       // First, because “run the simulation” also sounds like opening an app.

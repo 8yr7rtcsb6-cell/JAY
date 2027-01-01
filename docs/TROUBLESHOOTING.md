@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.6.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.6.1, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 
@@ -35,6 +35,11 @@ JAY Mark I, version 0.6.0, public beta. JAY tries to say what went wrong and wha
 | could go over your limit | That is JAY's own limit. Change it under **Settings → Usage and limits** |
 | I don’t know what it costs | Enter the price beside the model, or remove the limits |
 | the connection broke off | The reply isn't complete. Press **Try again** |
+
+## 3D views
+
+- **“The graphics card didn’t give JAY a 3D picture”:** close other apps or browser tabs with 3D or video, and press **Try again**. If that doesn’t help, restart JAY
+- **“This part of JAY stopped working”:** press **Open it again**. The line below it says what went wrong. Please send that line along when you report the problem. ULTRON, the pulse at the top right, keeps it as well
 
 ## Camera and hands
 

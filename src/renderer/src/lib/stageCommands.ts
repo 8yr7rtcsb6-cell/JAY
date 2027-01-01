@@ -280,12 +280,12 @@ function readDescription(words: string): Omit<Command<'create'>, 'do'> | null {
   }
 }
 
-const NEW = new RegExp(String.raw`^(create|make|add|build|draw|model|insert|generate|place|put|give me)(?: me)? (?:(?:an? )?(${LAYOUT}) of )?(?:(an?|another|\d+)(?: more| new)? )?(.+?)(?: (?:to|into|in|on|onto) (?:the|my) (?:scene|workspace|studio|grid|floor))?$`)
+const NEW = new RegExp(String.raw`^(create|make|add|build|draw|model|insert|generate|spawn(?: in)?|summon|place|put|give me)(?: me)? (?:(?:an? )?(${LAYOUT}) of )?(?:(an?|another|\d+)(?: more| new)? )?(.+?)(?: (?:to|into|in|on|onto) (?:the|my) (?:scene|workspace|studio|grid|floor))?$`)
 
 function readCreation(plain: string): StageCommand | null {
   const [, verb, layout, many, words = ''] = NEW.exec(plain) ?? []
   // "Make cylinder red" is about one that is there.
-  if (!verb || (!many && !layout && !/^(?:create|add|build|insert|generate)$/.test(verb))) return null
+  if (!verb || (!many && !layout && !/^(?:create|add|build|insert|generate|spawn(?: in)?|summon)$/.test(verb))) return null
   const object = readDescription(words)
   const count = many && /^\d+$/.test(many) ? Number(many) : 1
   if (!object || count < 1) return null

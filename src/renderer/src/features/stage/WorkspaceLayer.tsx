@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { NeutralToneMapping } from 'three'
+import { Drawing } from '@/components/Drawing'
 import { useDrawnLight, useQuality } from '@/lib/look'
 import { draggedAsset } from '@/features/assets/dragAsset'
 import { useAssets } from '@/stores/assets'
@@ -104,23 +105,25 @@ export function WorkspaceLayer({ ref, visible, editable, handsRef, whole }: Prop
           onDrop={onDrop}
           className="absolute inset-0 -outline-offset-2"
         >
-          <Canvas
-            frameloop="demand"
-            shadows={sun > 0 && 'percentage'}
-            dpr={[...pixels]}
-            onCreated={({ gl }) => trustShaders(gl)}
-            gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
-            camera={{ fov: 40, near: 1, far: 4000, position: START_VIEW.position }}
-            resize={{ scroll: false, debounce: 0 }}
-            onPointerMissed={(event) => {
-              if (editable && event.button === 0) useStudio.getState().select(null)
-            }}
-          >
-            <ViewControls ref={viewRef} />
-            <Contents editable={editable} />
-            {editable && <Gizmo active={onGizmo} />}
-            {editable && handsRef && <HandGrab videoRef={handsRef} whole={whole} />}
-          </Canvas>
+          <Drawing>
+            <Canvas
+              frameloop="demand"
+              shadows={sun > 0 && 'percentage'}
+              dpr={[...pixels]}
+              onCreated={({ gl }) => trustShaders(gl)}
+              gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
+              camera={{ fov: 40, near: 1, far: 4000, position: START_VIEW.position }}
+              resize={{ scroll: false, debounce: 0 }}
+              onPointerMissed={(event) => {
+                if (editable && event.button === 0) useStudio.getState().select(null)
+              }}
+            >
+              <ViewControls ref={viewRef} />
+              <Contents editable={editable} />
+              {editable && <Gizmo active={onGizmo} />}
+              {editable && handsRef && <HandGrab videoRef={handsRef} whole={whole} />}
+            </Canvas>
+          </Drawing>
         </div>
       ) : (
         <p role="alert" className="absolute inset-0 grid place-items-center p-10 text-center text-amber">

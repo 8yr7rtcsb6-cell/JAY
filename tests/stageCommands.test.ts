@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readCameraRequest } from '@/lib/cameraWords'
 import { readStageCommand as read, type StageCommand } from '@/lib/stageCommands'
 
 const it_ = { type: 'it' } as const
@@ -68,4 +69,21 @@ describe('reading instructions', () => {
     'ignores “%s”',
     (text) => expect(read(text)).toBeNull()
   )
+})
+
+describe('the camera in words', () => {
+  it('reads it alone, or with one more wish', () => {
+    expect(readCameraRequest('Can you please activate my camera and spawn in a metal sphere?')).toEqual({ on: true, rest: 'spawn in a metal sphere' })
+    expect(readCameraRequest('Hey JAY, turn on the camera')).toEqual({ on: true, rest: '' })
+    expect(readCameraRequest('switch my webcam off please')).toEqual({ on: false, rest: '' })
+    expect(readCameraRequest('create a red cube and then open the camera')).toEqual({ on: true, rest: 'create a red cube' })
+  })
+
+  it('never starts one because somebody talks about cameras', () => {
+    for (const text of ['How do I turn on my camera?', 'why does the camera turn on', 'I told them to turn on the camera', 'don’t turn on the camera', 'turn on the camera light', 'show me the camera settings', 'is my camera on', 'start', 'what does activate the camera mean and is it safe']) expect(readCameraRequest(text), text).toBeNull()
+  })
+
+  it('spawns what it creates', () => {
+    for (const text of ['spawn in a metal sphere', 'spawn a metal sphere', 'summon a metal sphere', 'create a metal sphere']) expect(read(text), text).toMatchObject({ do: 'create', count: 1, object: { shape: 'sphere', finish: 'metal' } })
+  })
 })

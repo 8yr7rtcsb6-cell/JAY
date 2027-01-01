@@ -1,6 +1,6 @@
-# JAY Mark I — Version 0.6.0
+# JAY Mark I — Version 0.6.1
 
-Public beta, December 2026. There are four plans. Community is free. Maker, Professional and Enterprise cost money.
+Public beta, January 2027. There are four plans. Community is free. Maker, Professional and Enterprise cost money.
 
 > **This is a test version.** Nobody outside of the project has used it yet, and nobody has checked its security independently. Keep copies of work that matters. Don't rely on it for anything where a mistake could hurt someone.
 
@@ -27,6 +27,13 @@ The [user manual](USER_MANUAL.md) has the details.
 - **Updating itself was tried on Linux only.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.6.1
+
+- **Just say it:** “Turn on my camera”, “Turn off the camera”, or both in one sentence: “Activate my camera and spawn in a metal sphere”. JAY does it itself, without an AI model. The switch under Privacy still has the last word
+- **New shapes from anywhere.** “Create a red cube” also works outside of Studio, and opens it. “Spawn” and “summon” count too
+- **3D views try again** when the graphics card refuses a picture for a moment. If it goes on refusing, only the picture is missing, and the rest of Physics, Studio or the Dashboard can still be used
+- **When a part of JAY stops, it says what went wrong.** Physics stopped on one person’s Mac. A refused picture leads to exactly that message and is solved, but whether it was the cause there isn’t known yet
 
 ## New in 0.6.0
 

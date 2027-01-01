@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { NeutralToneMapping, PerspectiveCamera } from 'three'
+import { Drawing } from '@/components/Drawing'
 import { useDrawnLight, useQuality } from '@/lib/look'
 import type { GlowKind } from '@/features/stage/Glow'
 import { Gizmo } from '@/features/stage/Gizmo'
@@ -99,25 +100,27 @@ export function PhysicsCanvas({ ref, covered }: Props): React.JSX.Element {
       onClickCapture={(event) => pressedGizmo.current && event.stopPropagation()}
       className="absolute inset-0 -outline-offset-2"
     >
-      <Canvas
-        frameloop="demand"
-        shadows={sun > 0 && 'percentage'}
-        dpr={[...pixels]}
-        onCreated={({ gl }) => trustShaders(gl)}
-        gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
-        camera={{ fov: 40, near: 1, far: 8000, position: START_VIEW.position }}
-        resize={{ scroll: false, debounce: 0 }}
-        onPointerMissed={(event) => {
-          if (event.button === 0) useStudio.getState().select(null)
-        }}
-      >
-        <Aside covered={covered} />
-        <ViewControls ref={viewRef} />
-        <Contents />
-        <Playback />
-        <Overlays />
-        {editable && <Gizmo active={onGizmo} />}
-      </Canvas>
+      <Drawing>
+        <Canvas
+          frameloop="demand"
+          shadows={sun > 0 && 'percentage'}
+          dpr={[...pixels]}
+          onCreated={({ gl }) => trustShaders(gl)}
+          gl={{ alpha: true, stencil: true, antialias: smooth, toneMapping: NeutralToneMapping }}
+          camera={{ fov: 40, near: 1, far: 8000, position: START_VIEW.position }}
+          resize={{ scroll: false, debounce: 0 }}
+          onPointerMissed={(event) => {
+            if (event.button === 0) useStudio.getState().select(null)
+          }}
+        >
+          <Aside covered={covered} />
+          <ViewControls ref={viewRef} />
+          <Contents />
+          <Playback />
+          <Overlays />
+          {editable && <Gizmo active={onGizmo} />}
+        </Canvas>
+      </Drawing>
     </div>
   )
 }

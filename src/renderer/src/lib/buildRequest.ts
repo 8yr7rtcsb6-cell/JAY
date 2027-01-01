@@ -4,7 +4,7 @@ import { tidy } from './stageCommands'
 const LONGEST = 2_000
 
 const VERBS =
-  /^(?:create|make|build|add|model|design|draw|construct|generate|put|place|move|shift|rotate|turn|tilt|spin|flip|resize|scale|stretch|shrink|enlarge|widen|raise|lower|colou?r|paint|recolou?r|arrange|align|cent(?:er|re)|distribute|line up|stack|assemble|disassemble|combine|join|attach|connect|group|ungroup|explode|duplicate|copy|clone|mirror|delete|remove|replace|swap|rename|give|set|change|lift|drop|stand|lay|turn|swap|double|halve|i (?:want|need|would like)|id like|lets|show me|there should be|the .+ (?:should|needs to|has to))\b/
+  /^(?:create|make|build|add|model|design|draw|construct|generate|spawn|summon|put|place|move|shift|rotate|turn|tilt|spin|flip|resize|scale|stretch|shrink|enlarge|widen|raise|lower|colou?r|paint|recolou?r|arrange|align|cent(?:er|re)|distribute|line up|stack|assemble|disassemble|combine|join|attach|connect|group|ungroup|explode|duplicate|copy|clone|mirror|delete|remove|replace|swap|rename|give|set|change|lift|drop|stand|lay|turn|swap|double|halve|i (?:want|need|would like)|id like|lets|show me|there should be|the .+ (?:should|needs to|has to))\b/
 
 const IN_3D =
   /\b(?:3 ?d|mm|cm|millimet(?:re|er)s?|centimet(?:re|er)s?|inch(?:es)?|degrees|objects?|shapes?|parts?|components?|pieces?|cubes?|box(?:es)?|spheres?|balls?|cylinders?|cones?|pyramids?|wedges?|prisms?|domes?|capsules?|torus|rings?|tubes?|pipes?|gears?|cogs?|lamps?|workspace|scene|selected|selection|exploded|metallic|taller|wider|deeper|thicker|thinner|upright)\b/

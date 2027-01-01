@@ -104,6 +104,7 @@ JAY runs on every main kind of computer, so it has to be quick on the slowest. `
 - A single shape snaps to the grid. Groups and several objects move by whole steps, because their middle is rarely on it.
 - Only the first four lamps cast shadows. Each shadow map takes one of the 16 textures a material can count on.
 - Geometry is shared through `geometryFor` and never disposed.
+- Every `<Canvas>` sits in a `Drawing` (`components/Drawing.tsx`). A graphics card may refuse a context for a moment, and React Three Fiber then throws into the section around it.
 - `@react-three/drei` is left out on purpose. It brings a second MediaPipe and much more, for controls that three.js already has in `three/addons`.
 - Units are millimetres with Y up. STL export turns the model Z up, GLB export converts to metres. Lamps aren't exported.
 - Edits to the scene are saved to the open project automatically by `stores/projects.ts`.
@@ -181,6 +182,7 @@ Tests: `cadEngine.test.ts` and `cadShapes.test.ts` (geometry against results wor
 - Ollama writes required fields in alphabetical order, then optional ones. Small models can't go back, so name a field so that what is decided first comes first. That is why it is `analysis`, `answer`, `commands`.
 - Sizes and places come from `stage/bounds.ts`, which is exact for turned objects too. "Tall" means as seen in the scene, or the object's own side when it is turned by an odd angle.
 - An exploded view sets `home` on each part, in the parent's coordinates. Whatever changes a parent has to carry `home` along, as `attach` does.
+- `create` from the grammar also works outside of the workspace and opens Studio, but not in CAD and Forge. Every other command needs the workspace on screen.
 - A grammar rule must match the whole sentence, or questions to the AI get swallowed. Add sentences it must ignore to the tests as well.
 - In Council Mode the local model plans. If the message was an ordinary question after all, `aside` hands it to the council.
 
@@ -417,7 +419,7 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 
 ### Releases
 
-This is **JAY Mark I, version 0.6.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.6.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
@@ -510,7 +512,7 @@ Tests: `security.test.ts` (accounts, roles, recovery, tampering), `shell.test.ts
 - Services are called through `cloud/browserFetch.ts`, Chromium's network in a session of its own without cookies, so the system's proxy and certificates count. Adapters take it as `fetch`. Never call the global one there.
 - Provider addresses are fixed in code, use HTTPS and refuse redirects, so a key can't be sent elsewhere.
 - Files from outside are hostile until checked. Paths inside a model go through `tidyPath`, and the main process refuses any that leave the asset's folder. The content policy allows `blob:` and `data:` for `connect-src` because the glTF loader reads its own data that way. Never add a web address there, and never let a model load one.
-- Camera and microphone never start when they are switched off under Privacy. Otherwise they start only from a click, with one exception: the user can switch on "Hey JAY", which opens the microphone at launch. It is off by default, and the interface always shows whether the microphone is on. The camera is released whenever no view shows it, and nothing is recorded to disk. The one file the camera makes is a photo the user saves.
+- Camera and microphone never start when they are switched off under Privacy. Otherwise they start only from a click, with two exceptions. The user can ask for the camera in words: `lib/cameraWords.ts` reads that without a model, half a sentence has to be exactly that request, and no model may ever start it. And the user can switch on "Hey JAY", which opens the microphone at launch. It is off by default, and the interface always shows whether the microphone is on. The camera is released whenever no view shows it, and nothing is recorded to disk. The one file the camera makes is a photo the user saves.
 
 ## Design
 

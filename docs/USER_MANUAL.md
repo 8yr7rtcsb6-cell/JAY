@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.6.0, public beta.
+JAY Mark I, version 0.6.1, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -116,7 +116,7 @@ Already running [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on a fast
 
 ## Show it something
 
-Open **Vision** and turn on the camera. The bar below it picks the camera and resolution, mirrors the picture, fills the screen and saves photos. The corner shows what your camera really delivers, which can be less than you asked for.
+Open **Vision** and turn on the camera, or tell JAY: “Turn on my camera”. “Turn on my camera and create a metal sphere” works too. The bar below it picks the camera and resolution, mirrors the picture, fills the screen and saves photos. The corner shows what your camera really delivers, which can be less than you asked for.
 
 Press **Show JAY** to add the current picture to your next message, then ask about it. Up to four fit in one message. This needs a model that can look at pictures, such as `qwen3-vl:4b` (about 3.3 GB, free, runs on your computer). JAY offers to download it.
 

@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.6.0, public beta.
+JAY Mark I, version 0.6.1, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, and no adverts. By itself it only asks GitHub whether there is a newer JAY, which you can switch off, and JAY's server if you have an online account. It contacts any other service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 
@@ -44,7 +44,7 @@ Everyone in this list also sees your internet address, as with any connection. W
 
 ## Camera, microphone and screen
 
-- **Camera:** starts when you click it. Hand tracking runs on your computer. A picture leaves it only if you add it to a message **and** choose a paid model for it, each time anew
+- **Camera:** starts when you click it, or when you tell JAY to turn it on and the whole request says that. Hand tracking runs on your computer. A picture leaves it only if you add it to a message **and** choose a paid model for it, each time anew
 - **Microphone:** starts when you click it, or stays on if you switch on “Hey JAY”. Speech becomes text on your computer. Sound is never sent anywhere, unless you set up your own Whisper server
 - **Screen:** off until you turn it on. JAY gets only the window or screen you pick, and only with a message
 - **Switches** under **Settings → Privacy** block the camera and the microphone completely

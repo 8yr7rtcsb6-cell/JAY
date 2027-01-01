@@ -281,6 +281,7 @@ export const PROTECTED: readonly { path: string; why: string }[] = [
   { path: 'src/renderer/src/stores/ultron.ts', why: 'it is ULTRON itself' },
   { path: 'src/renderer/src/lib/report.ts', why: 'it tells ULTRON what breaks' },
   { path: 'src/renderer/src/components/Boundary.tsx', why: 'it tells ULTRON what breaks' },
+  { path: 'src/renderer/src/lib/cameraWords.ts', why: 'it decides which words start the camera' },
   { path: 'src/renderer/src/features/security/', why: 'it asks for passwords' },
   { path: 'src/renderer/index.html', why: 'it locks down the window' }
 ]

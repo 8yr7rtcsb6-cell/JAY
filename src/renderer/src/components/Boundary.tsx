@@ -6,12 +6,18 @@ interface Props {
   children: React.ReactNode
 }
 
-/** When one part of the window breaks, the rest goes on, and ULTRON hears about it. React only offers this as a class. */
-export class Boundary extends Component<Props, { broken: boolean }> {
-  override state = { broken: false }
+interface State {
+  broken: boolean
+  /** In the program's own words, so that a picture of the window is enough to find the cause. */
+  reason: string
+}
 
-  static getDerivedStateFromError(): { broken: boolean } {
-    return { broken: true }
+/** When one part of the window breaks, the rest goes on, and ULTRON hears about it. React only offers this as a class. */
+export class Boundary extends Component<Props, State> {
+  override state: State = { broken: false, reason: '' }
+
+  static getDerivedStateFromError(error: unknown): State {
+    return { broken: true, reason: (error instanceof Error ? error.message : String(error)).slice(0, 300) }
   }
 
   override componentDidCatch(error: Error, { componentStack }: ErrorInfo): void {
@@ -24,7 +30,8 @@ export class Boundary extends Component<Props, { broken: boolean }> {
     return (
       <div role="alert" className="grid h-full place-content-center gap-4 p-8 text-center">
         <p className="max-w-prose">This part of JAY stopped working. Your saved work is safe, and everything else goes on.</p>
-        <Button className="mx-auto" onClick={() => this.setState({ broken: false })}>Open it again</Button>
+        {this.state.reason && <p className="max-w-prose text-sm wrap-anywhere text-mute select-text">What went wrong: {this.state.reason}</p>}
+        <Button className="mx-auto" onClick={() => this.setState({ broken: false, reason: '' })}>Open it again</Button>
       </div>
     )
   }
