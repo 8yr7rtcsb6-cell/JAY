@@ -41,7 +41,7 @@ The full list is in [What is tested, and what isn't](TESTING.md).
 - **Just say it:** “Turn on my camera”, “Turn off the camera”, or both in one sentence: “Activate my camera and spawn in a metal sphere”. JAY does it itself, without an AI model. The switch under Privacy still has the last word
 - **New shapes from anywhere.** “Create a red cube” also works outside of Studio, and opens it. “Spawn” and “summon” count too
 - **3D views try again** when the graphics card refuses a picture for a moment. If it goes on refusing, only the picture is missing, and the rest of Physics, Studio or the Dashboard can still be used
-- **When a part of JAY stops, it says what went wrong.** Physics stopped on one person’s Mac. A refused picture leads to exactly that message and is solved, but whether it was the cause there isn’t known yet
+- **When a part of JAY stops, it says what went wrong.** Physics stopped on one person’s Mac. A refused picture leads to exactly that message and is solved. Physics works on that Mac again in 0.7.0, so it was probably the cause
 
 ## New in 0.6.0
 

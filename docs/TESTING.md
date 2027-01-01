@@ -23,7 +23,7 @@ JAY Mark I, version 0.7.0, public beta. Everything here was checked by automatic
 ## Never tried
 
 - **The Windows and ARM Linux versions.** They were built on Linux and only their files were checked. Nobody has installed or started them
-- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and versions 0.3.0 to 0.5.1 not at all. A later one was opened on a Mac too, where Physics stopped
+- **Most of the macOS version.** One person has used versions 0.2.0 to 0.2.2 on a Mac: signed in, chatted with a free Gemini model on 0.2.2, and had their hands followed through a real camera. Nothing else was tried there, and versions 0.3.0 to 0.5.1 not at all. A later one was opened on a Mac too, where Physics stopped. In 0.7.0 it opens there
 - **How fast it is on a Mac, on Windows or with a graphics card.** All times in the release notes are from the one test computer. Following hands with the graphics card worked there only with a slow imitation of one
 - **Making pictures and videos on a Mac, on Windows or with a graphics card.** Only the Linux version ran, on the processor alone. Of the finest videos, the sizes above 768 × 448 for pictures and above 640 × 352 for videos, and videos longer than two seconds, none was made for real: they take hours without a graphics card
 - **The `.rpm` package,** and any Linux other than Ubuntu 24.04
