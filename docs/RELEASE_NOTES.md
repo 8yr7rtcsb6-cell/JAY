@@ -25,7 +25,7 @@ The [user manual](USER_MANUAL.md) has the details.
 - **The installers aren't signed.** Windows and macOS will warn you. [Installation](INSTALLATION.md) says what to do
 - **Paid AI services, Google and Apple sign-in and account emails** were only tried against stand-ins
 - **Nobody has signed in from a second physical computer yet.** The server is online and works over the internet, but it was only used from one computer
-- **Updating itself was tried on Linux only.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
+- **Updating itself was tried on Linux, and once on a Mac, but never on Windows.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
 
 The full list is in [What is tested, and what isn't](TESTING.md).
 

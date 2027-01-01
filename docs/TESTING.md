@@ -34,7 +34,7 @@ JAY Mark I, version 0.7.0, public beta. Everything here was checked by automatic
 - **The web page at its final address.** It ran on the test computer, against the real server and in Cloudflare's own program for trying pages. Nobody has put it online yet
 - **Emails** to confirm an address or for a forgotten password, and **signing in with Google or Apple,** against the real project. A stand-in took their place
 - **Becoming the owner** in the real project. It was tried with the same database rules on the test computer. A temporary administrator was used in the real project, and deleted
-- **Updating itself on Windows and macOS**
+- **Updating itself on Windows.** On a Mac one person updated to 0.7.0 from inside JAY, and it worked
 - **Browsers other than Chromium** for the web page
 - **Reminders, screen sharing and the system's credential store on Windows and macOS**
 - **3D models above about 500,000 triangles in the workspace.** They open, but the test computer couldn't draw them smoothly
