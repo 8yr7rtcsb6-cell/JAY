@@ -13,7 +13,7 @@ const filesIn = (folder) => readdirSync(join(root, folder), { recursive: true, w
 export function baseOf() {
   const packages = Object.entries(read('package-lock.json').packages).filter(([path, { dev }]) => path !== '' && !dev).map(([path, { version, integrity }]) => [path, version, integrity])
   const files = ['launcher', 'resources/voice', 'resources/engineering'].flatMap(filesIn).filter((path) => /^resources|\.cjs$/.test(path)).concat('packaging/builder.cjs').sort()
-  const sum = createHash('sha256').update(JSON.stringify([read('node_modules/electron/package.json').version, packages.sort()]))
+  const sum = createHash('sha256').update(JSON.stringify([read('package-lock.json').packages['node_modules/electron'].version, packages.sort()]))
   for (const file of files) sum.update(`\n${file}\n`).update(readFileSync(join(root, file)))
   return sum.digest('hex')
 }

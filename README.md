@@ -63,6 +63,22 @@ npm run package -- linux-x64 win32-x64
 
 They end up in `dist/`, with their checksums. Linux can build all of them: `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`, `darwin-arm64` and `darwin-x64`. For the `.rpm` it needs `rpm`, and for macOS [rcodesign](https://github.com/indygreg/apple-platform-rs), with `JAY_RCODESIGN` set to its path if it isn't on the `PATH`. Nothing is signed with a name, so Windows and macOS warn whoever installs it.
 
+## Publish a new version
+
+GitHub can do all of it: test, build every installer, sign the update and publish the release. Every installed JAY then offers the update, so a person starts it.
+
+Once, before the first time:
+
+1. Switch on two-factor authentication for the GitHub account. Whoever gets into it could send an update to everybody
+2. Open **Settings → Secrets and variables → Actions → New repository secret**. The name is `JAY_UPDATE_KEY`, and the secret is the whole text of `JAY-update-key.txt`. Never put it into a file of this repository
+
+Then, for each version:
+
+1. Raise the version in `package.json` and the documents, and write “New in …” in the [release notes](docs/RELEASE_NOTES.md)
+2. Open **Actions → Release → Run workflow**, with the branch `main`
+
+If a step fails, nothing is published.
+
 ## Licence
 
 JAY's own code is [MIT](LICENSE). The installers contain [eSpeak NG](https://github.com/espeak-ng/espeak-ng), so as a whole they are under the GPL, version 3: whoever passes them on also has to offer the complete source. [Licences](docs/THIRD_PARTY.md) lists everything inside, and `npm run licences` writes that list anew.

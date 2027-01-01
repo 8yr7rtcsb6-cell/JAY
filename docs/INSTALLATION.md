@@ -4,7 +4,7 @@ JAY Mark I, version 0.6.1, public beta.
 
 ## Which file do I need?
 
-The newest version is always on [JAY's download page](https://github.com/8yr7rtcsb6-cell/jay/releases/latest). It has the files for Windows, Mac and, for Linux, the `.tar.gz`. The other Linux files have to be [built from the source](https://github.com/8yr7rtcsb6-cell/jay) for now.
+The newest version is always on [JAY's download page](https://github.com/8yr7rtcsb6-cell/jay/releases/latest). It has the files for Windows, Mac and Linux. If a Linux file is missing there, it can be [built from the source](https://github.com/8yr7rtcsb6-cell/jay).
 
 | Your computer | File |
 |---|---|

@@ -425,6 +425,7 @@ This is **JAY Mark I, version 0.6.1**, a public beta. The number is in `package.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.
 - **`scripts/package.mjs`** installs exactly the locked packages for the target into `dist/stage/<target>`, without install scripts. Fuses are set in `packaging/builder.cjs`. They also stop Playwright, so test a shipped build through `--remote-debugging-port`.
 - **No AppImage:** it adds `--no-sandbox` by itself where a system limits user namespaces.
+- **`.github/workflows/release.yml`** tests, builds, signs and publishes `main`, and only starts when a person presses **Run workflow**. Never add another trigger. The secret `JAY_UPDATE_KEY` goes to single steps in jobs without `npm ci`, so no package can read it: `scripts/release.mjs` and `scripts/base.mjs` must do without `node_modules`. Actions are pinned to a commit, downloads to a SHA-256.
 - **Native files** can't be opened inside the archive. Ask `unpacked()` in `services/resources.ts` for their place, and list them in `asarUnpack`.
 - **The Windows uninstaller** is taken out by `packaging/uninstaller/bin/wine`, which isn't Wine but electron-builder's own reader.
 - **Licence:** JAY is MIT, but the voices contain eSpeak NG, so installers are GPL-3.0 as a whole. Selling a closed version would mean replacing them first.

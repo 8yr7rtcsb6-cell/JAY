@@ -1,7 +1,8 @@
 /**
  * Makes the update for JAYs that are installed already: node scripts/release.mjs
  * It needs a build in out/ and the secret key in JAY_UPDATE_KEY. Everything in dist/release belongs to
- * the GitHub release of this version, beside the installers.
+ * the GitHub release of this version, beside the installers. With --check it only looks whether the key and
+ * the release notes are right.
  */
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,6 +21,15 @@ const { key } = JSON.parse(readFileSync(join(root, 'launcher', 'source.json'), '
 if (!process.env.JAY_UPDATE_KEY) throw new Error('JAY_UPDATE_KEY is missing')
 const secret = createPrivateKey({ key: Buffer.from(process.env.JAY_UPDATE_KEY, 'base64'), format: 'der', type: 'pkcs8' })
 if (createPublicKey(secret).export({ format: 'der', type: 'spki' }).toString('base64') !== key) throw new Error('This key doesn’t belong to launcher/source.json, so every JAY would refuse the update')
+
+/** The text under "New in …" is what people read before they say yes. */
+const news = new RegExp(`^## New in ${version.replaceAll('.', '\\.')}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(readFileSync(join(root, 'docs', 'RELEASE_NOTES.md'), 'utf8'))?.[1]?.trim()
+if (!news) throw new Error(`docs/RELEASE_NOTES.md has no "New in ${version}"`)
+const notes = news.replaceAll('**', '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+if (process.argv.includes('--check')) {
+  console.log(`The key and the release notes for JAY ${version} are right`)
+  process.exit()
+}
 
 const hash = (content) => createHash('sha256').update(content).digest('hex')
 const files = readdirSync(join(root, 'out'), { recursive: true, withFileTypes: true })
@@ -42,11 +52,14 @@ const parts = [...files.filter(({ size }) => size >= LARGE).map((file) => [file]
   writeFileSync(join(output, name), packed)
   return { name, size: packed.length, sha256, files: group.map(({ path, size, sha256: sum }) => ({ path, size, sha256: sum })) }
 })
-/** The text under "New in …" is what people read before they say yes. */
-const notes = (new RegExp(`^## New in ${version.replaceAll('.', '\\.')}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(readFileSync(join(root, 'docs', 'RELEASE_NOTES.md'), 'utf8'))?.[1] ?? '').replaceAll('**', '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim()
-if (!notes) throw new Error(`docs/RELEASE_NOTES.md has no "New in ${version}"`)
 const signed = JSON.stringify({ version, base: baseOf(), at: Date.now(), notes, parts })
 const list = JSON.stringify({ signed, signature: sign(null, Buffer.from(updates.PURPOSE + signed), secret).toString('base64') })
 updates.openRelease(list, key)
 writeFileSync(join(output, 'update.json'), list)
+const { address } = JSON.parse(readFileSync(join(root, 'launcher', 'source.json'), 'utf8'))
+const docs = address.replace(/\/releases\/?$/, '/blob/main/docs')
+writeFileSync(join(root, 'dist', 'release-notes.md'), `${news.replace(/\]\((?=[A-Z_]+\.md)/g, `](${docs}/`)}
+
+An installed JAY from 0.5.0 on can update itself under **Settings → About and help**. [Installation](${docs}/INSTALLATION.md) says which file to download.
+`)
 console.log(`JAY ${version}: ${parts.length} parts, ${(parts.reduce((sum, { size }) => sum + size, 0) / 1e6).toFixed(1)} MB when everything is new`)

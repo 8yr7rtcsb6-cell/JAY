@@ -17,7 +17,7 @@ if (targets.length === 0 || targets.some((target) => !known.includes(target))) t
 if (!existsSync(join(root, 'out', 'main', 'index.js'))) throw new Error('Run "npm run build" first')
 
 const about = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const electron = JSON.parse(readFileSync(join(root, 'node_modules', 'electron', 'package.json'), 'utf8')).version
+const electron = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages['node_modules/electron'].version
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const run = (command, args, cwd, env = {}) => execFileSync(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit'], shell: command.endsWith('.cmd') })
 
