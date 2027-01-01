@@ -4,14 +4,16 @@ import { Button, ConfirmButton } from '@/components/Button'
 import { formatBytes } from '@/features/assets/size'
 import { useMedia } from '@/stores/media'
 import { formatTime } from './time'
+import { useInView } from './useInView'
 import { useMediaFile } from './useMediaFile'
 
 export function Result({ item }: { item: MediaItem }): React.JSX.Element {
+  const ref = useInView<HTMLElement>()
   const { edit, remove, save, select } = useMedia.getState()
   const { url, error } = useMediaFile(item, 'content')
   const { id, kind, prompt, width, height, seconds, level, took, bytes, from } = item
   return (
-    <article aria-label={prompt} className="animate-enter space-y-4 pb-6">
+    <article ref={ref} aria-label={prompt} className="animate-enter space-y-4 pb-6">
       <Button className="py-1.5! text-sm" onClick={() => select(null)}>
         All pictures and videos
       </Button>
