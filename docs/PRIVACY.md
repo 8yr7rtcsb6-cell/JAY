@@ -1,6 +1,6 @@
 # Privacy
 
-JAY Mark I, version 0.6.1, public beta.
+JAY Mark I, version 0.7.0, public beta.
 
 **In short:** your work stays on your computer, encrypted. JAY has no telemetry, no analytics, and no adverts. By itself it only asks GitHub whether there is a newer JAY, which you can switch off, and JAY's server if you have an online account. It contacts any other service only when you connect it or ask for something that needs it. **Settings → Privacy** always shows what can leave your computer right now.
 
@@ -11,13 +11,14 @@ JAY Mark I, version 0.6.1, public beta.
 | Conversations, projects, designs, memories, councils | Encrypted with a key that only your password or recovery code opens |
 | API keys, sign-ins, keys of machines | The same, and again by your system's credential store where it has one |
 | 3D models, STEP files and machine files | Encrypted, read-only copies |
+| Pictures and videos from Imagine, and the words for them | Encrypted |
 | Your settings, limits and usage counts | Encrypted. Usage has numbers and no text |
 | Your password | Never. Only a hash made with Argon2id |
 | The security log | Sign-ins and changes to accounts, without anything you wrote |
 | What went wrong | Errors without keys, file contents or what you typed |
-| Speech models and voices | Not encrypted. They are the same for everyone |
+| Speech models, voices, and the models for pictures and videos | Not encrypted. They are the same for everyone |
 
-Dates, sizes and the number of saved things can be read without the password. While Blender or OrcaSlicer work on a job, its files are readable in a folder that is emptied afterwards.
+Dates, sizes and the number of saved things can be read without the password. While Blender, OrcaSlicer or the program that makes pictures work on a job, its files are readable in a folder that is emptied afterwards.
 
 **Never kept:** camera pictures, sound, what your screen shows, and the text of documents JAY reads. A photo you save yourself is an ordinary file.
 
@@ -31,7 +32,8 @@ Dates, sizes and the number of saved things can be read without the password. Wh
 | Stripe | Your email address, the plan you buy, and what you enter on its page, such as your card | You press Subscribe, or change or cancel a plan |
 | Cloudflare, or whoever hosts the web page | What you enter there, on its way to JAY's server | You use JAY's web page |
 | Google or Apple | That you sign in to JAY | You choose their button |
-| Hugging Face | Which speech files you want | You press Download |
+| Hugging Face | Which models or voices you want | You press Download |
+| GitHub | That you fetch the program that makes pictures and videos | You press Download in Imagine |
 | npm | Package names and a few search words | You let JAY build a skill with packages, or look for updates |
 | GitHub | That a JAY asks for its newest version, and which version it has | Twice a day, unless you switch it off under **Settings → About and help** |
 | Websites a skill uses | What the skill sends | You approved that site for that skill |
@@ -57,6 +59,7 @@ JAY sees only the folders you allow under **Computer**, and starts only the appl
 
 - Local models learn nothing from you. Whether a paid service trains on your messages is in its terms
 - Your saved memories go to paid services only if you allow it. Earlier conversations and projects never do
+- Imagine makes pictures and videos on your computer. Your descriptions go nowhere
 - No AI model sees your API keys, your passwords or your machines
 
 ## The online account and the cloud copy

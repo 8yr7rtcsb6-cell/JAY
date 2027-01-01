@@ -1,4 +1,5 @@
 import type { Standing } from './admin'
+import { NO_MEDIA, type MediaLimits } from './media'
 
 import { CURRENCY, isBilling, isSold, PLAN_IDS, PRICES, SOLD, TEAM_NAME_MAX, TEAM_SEATS, type Billing, type PlanId, type SoldPlan } from '../../supabase/functions/jay/plans'
 
@@ -30,14 +31,15 @@ export const PREMIUM = {
   cad: { name: 'Advanced CAD tools', about: 'Drawings, overlap checks, STEP import and editing with Blender.', ready: true },
   machines: { name: 'Manufacturing integrations', about: 'Real printers, mills, lasers and robot arms, and files from OrcaSlicer.', ready: true },
   automation: { name: 'Professional automation', about: 'Tasks that run by themselves.', ready: false },
-  simulation: { name: 'Extended simulations', about: 'Longer runs than the 10 seconds of Community.', ready: true }
+  simulation: { name: 'Extended simulations', about: 'Longer runs than the 10 seconds of Community.', ready: true },
+  media: { name: 'Pictures and videos', about: 'Made from your words, on your own computer.', ready: true }
 } as const satisfies Record<string, { name: string; about: string; ready: boolean }>
 
 export type PremiumId = keyof typeof PREMIUM
 export const PREMIUM_IDS = Object.keys(PREMIUM) as PremiumId[]
 
 /** What each plan adds to the ones before it. */
-const ADDS: Record<PlanId, readonly PremiumId[]> = { community: [], maker: ['cad', 'simulation'], professional: ['council', 'machines', 'automation'], enterprise: [] }
+const ADDS: Record<PlanId, readonly PremiumId[]> = { community: [], maker: ['cad', 'simulation', 'media'], professional: ['council', 'machines', 'automation'], enterprise: [] }
 export const rankOf = (plan: PlanId): number => PLAN_IDS.indexOf(plan)
 /** The smallest plan with this in it. */
 export const firstWith = (id: PremiumId): PlanId => PLAN_IDS.find((plan) => ADDS[plan].includes(id)) ?? 'enterprise'
@@ -46,12 +48,13 @@ const has = (plan: PlanId, id: PremiumId): boolean => rankOf(plan) >= rankOf(fir
 export interface Limits {
   councilSeats: number
   simulationSeconds: number
+  media: MediaLimits
 }
 export const LIMITS: Record<PlanId, Limits> = {
-  community: { councilSeats: 3, simulationSeconds: 10 },
-  maker: { councilSeats: 3, simulationSeconds: 30 },
-  professional: { councilSeats: 5, simulationSeconds: 60 },
-  enterprise: { councilSeats: 5, simulationSeconds: 180 }
+  community: { councilSeats: 3, simulationSeconds: 10, media: NO_MEDIA },
+  maker: { councilSeats: 3, simulationSeconds: 30, media: { picture: 'standard', video: 'standard', videoSeconds: 5 } },
+  professional: { councilSeats: 5, simulationSeconds: 60, media: { picture: 'large', video: 'large', videoSeconds: 15 } },
+  enterprise: { councilSeats: 5, simulationSeconds: 180, media: { picture: 'finest', video: 'finest', videoSeconds: 30 } }
 }
 
 interface Feature {
@@ -62,10 +65,11 @@ interface Feature {
 /** What each plan's card says on top of the plan before it. */
 export const PLAN_FEATURES: Record<PlanId, readonly Feature[]> = {
   community: COMMUNITY,
-  maker: [PREMIUM.cad, { name: 'Longer simulations', about: `Runs of up to ${LIMITS.maker.simulationSeconds} seconds instead of ${LIMITS.community.simulationSeconds}.` }],
-  professional: [PREMIUM.council, PREMIUM.machines, { name: 'Extended simulations', about: `Runs of up to ${LIMITS.professional.simulationSeconds} seconds.` }, PREMIUM.automation],
+  maker: [PREMIUM.cad, { name: PREMIUM.media.name, about: `Made on your own computer. Videos of up to ${LIMITS.maker.media.videoSeconds} seconds in 480p.` }, { name: 'Longer simulations', about: `Runs of up to ${LIMITS.maker.simulationSeconds} seconds instead of ${LIMITS.community.simulationSeconds}.` }],
+  professional: [PREMIUM.council, PREMIUM.machines, { name: 'Longer, sharper videos', about: `Up to ${LIMITS.professional.media.videoSeconds} seconds in 720p, and pictures in Full HD.` }, { name: 'Extended simulations', about: `Runs of up to ${LIMITS.professional.simulationSeconds} seconds.` }, PREMIUM.automation],
   enterprise: [
     { name: 'A team', about: `You and up to ${TEAM_SEATS - 1} others share the plan. You decide who is in it.` },
+    { name: 'The longest and finest videos', about: `Up to ${LIMITS.enterprise.media.videoSeconds} seconds, also by the full video model. Pictures large enough for print.` },
     { name: 'The longest simulations', about: `Runs of up to ${LIMITS.enterprise.simulationSeconds / 60} minutes.` }
   ]
 }
@@ -160,7 +164,7 @@ export function accessFor({ now, picked = null, standing = null, preview = null 
   const plan = theirs.reduce<PlanId>((best, next) => (rankOf(next) > rankOf(best) ? next : best), 'community')
   const extra = (id: PremiumId): boolean => standing?.settings.community.includes(id) ?? false
   const premium = Object.fromEntries(PREMIUM_IDS.map((id) => [id, has(plan, id) || extra(id)])) as Record<PremiumId, boolean>
-  const { councilSeats, simulationSeconds } = LIMITS[plan]
+  const { councilSeats, simulationSeconds, media } = LIMITS[plan]
   return {
     selling,
     plan,
@@ -171,7 +175,8 @@ export function accessFor({ now, picked = null, standing = null, preview = null 
     premium,
     limits: {
       councilSeats: extra('council') ? Math.max(councilSeats, LIMITS.professional.councilSeats) : councilSeats,
-      simulationSeconds: extra('simulation') ? Math.max(simulationSeconds, LIMITS.professional.simulationSeconds) : simulationSeconds
+      simulationSeconds: extra('simulation') ? Math.max(simulationSeconds, LIMITS.professional.simulationSeconds) : simulationSeconds,
+      media: extra('media') && !has(plan, 'media') ? LIMITS.maker.media : media
     }
   }
 }

@@ -25,7 +25,7 @@ JAY turns on Chromium's sandbox for every process, and that refuses to run as ro
 ## Principles
 
 1. **Free and open source first.** Dependencies need an OSI-approved licence. No paid API or online account may be required for any core feature. JAY opens with an account that can stay on one computer, is free and needs no internet. Cloud services are an optional extra.
-2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own, next to GitHub, which is asked for a newer JAY twice a day while `autoUpdate` is on. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models and voices come from Hugging Face, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. JAY’s server is contacted only for an online account, and gets the library only after the user switches the cloud copy on. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
+2. **Local first and private.** No telemetry, analytics or remote assets. The configured Ollama server, and a Whisper server if the user set one up, are the only things the app contacts on its own, next to GitHub, which is asked for a newer JAY twice a day while `autoUpdate` is on. Machines and their cameras on the user's network are contacted only while Forge is open. Speech models, voices and the models for pictures and videos come from Hugging Face, and the program for the latter from GitHub, only when the user presses Download. The npm registry is asked when the user starts an invention with packages or looks for updates, and a skill reaches only the sites it was approved for. Websites open in the user's own browser, never inside JAY. Local-only mode blocks everything but this computer and machines on the user's network. JAY’s server is contacted only for an online account, and gets the library only after the user switches the cloud copy on. A cloud service is contacted only when the user connects or tests it, or picks, seats or authorises one of its models. Bundle fonts through npm.
 3. **Honest interface.** Show real data or nothing. No placeholder numbers, fake activity or buttons that do nothing.
 4. **Few dependencies.** Prefer the platform or a small function to a new package.
 
@@ -46,6 +46,7 @@ src/main/       Node side.
   assets/       3D asset library: checks, exact copies of the originals
   cad/          JAY's own CAD engine: solids, features, drawings, STEP. Runs in a worker thread
   engineering/  The workshop for CAD and Blender, OrcaSlicer: finding programs, one process per job, STEP originals
+  media/        Pictures and videos: downloads, the program that makes them, joining WebM files, what is refused
   forge/        Machines: reading and writing G-code, slicing, links to machines, the approval before a start
   skills/       Skill Inventor: stages, sandbox, packages, versions
   ultron/       ULTRON: what breaks, why, repairs of JAY's own code, recovery
@@ -58,7 +59,7 @@ src/main/       Node side.
   ipc/          Handler registration and input validation
 src/renderer/src/
   app/          App shell, section list
-  features/     door (the first page, here and on the web), security (recovery code, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), cad (exact designs), assets (3D files), computer, skills, council, physics, projects,
+  features/     door (the first page, here and on the web), security (recovery code, the Security page), stage (3D workspace), vision (camera), hands (tracking), forge (machines, files for them, export), imagine (pictures and videos), cad (exact designs), assets (3D files), computer, skills, council, physics, projects,
                 memory, connections, settings, setup (first start), jay (right half), core (animated AI core), chat, voice
   components/   Reusable UI
   stores/       Zustand, one store per subject
@@ -241,6 +242,21 @@ Microphone → `lib/capture.ts` (16 kHz, a tenth of a second at a time) → `voi
 - Sound is never written to disk or sent anywhere, except to a Whisper server the user set up. Never log a transcript.
 - Every download is pinned to a commit and a SHA-256 in `voice/files.ts`. Only add voices whose licence allows commercial use.
 
+### Pictures and videos
+
+`stores/media.ts` → `ipc/media.ts` → `media/studio.ts` (plan, words, one job at a time) → `media/engine.ts` (`sd-cli` of stable-diffusion.cpp, in an empty folder through `engineering/launch.ts`) → `media/store.ts` (sealed, per account).
+
+- **The main process checks the plan, the words and the downloads** before anything starts. `shared/media.ts` has the sizes, `LIMITS` in `shared/plans.ts` what each plan may use. Looking at, saving and deleting never need a plan.
+- `media/allowed.ts` refuses sexual and cruel requests. Don't weaken it. Videos start only from pictures made in JAY, never from an uploaded photo, so nobody can animate a real person.
+- What the user wrote goes into a file, never on the command line, and without `<` and `>`: the program reads `<lora:…>` as a file to load.
+- Downloads are pinned to a commit and a SHA-256 in `media/packs.ts`, and go on where they stopped. Only Apache-2.0 or MIT. They are shared by all accounts in `<userData>/media`. A new version needs a new `version`, and the old folder goes by itself.
+- The program writes WebM with VP8, and every picture is a key frame. That is why `media/webm.ts` can join parts without ffmpeg and hand the last picture on as WebP. Check that again after changing the program.
+- Every file says inside that AI made it. Keep that.
+- Below about 640 × 352 the video model makes nonsense, so there is no smaller size. Don't test with one either.
+- Quick videos, and all of them without a graphics card, go through a tiny decoder (`small.safetensors`). The large one takes minutes per second of video on a processor.
+- Progress comes from the bar the program prints. The one made of `#` is loading, the one of `=` are the steps.
+- No builds exist for ARM Linux and ARM Windows, and the Mac build needs macOS 26 (`unsupportedOn`).
+
 ### Camera
 
 `CameraLayer` owns the stream and puts what the camera really delivers in `useVision`. `lib/camera.ts` takes the pictures. `Show JAY` → `stores/pictures.ts` → `PictureTray` beside the message box → `chat.send` → `assistant/pictures.ts`.
@@ -419,7 +435,7 @@ JAY has four plans: Community (free), Maker (£4.99 a month or £49.99 a year), 
 
 ### Releases
 
-This is **JAY Mark I, version 0.6.1**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
+This is **JAY Mark I, version 0.7.0**, a public beta. The number is in `package.json`, the name in `shared/about.ts`.
 
 - **`docs/TESTING.md` is a promise.** It says what is simulated and what nobody has tried. Update it, the release notes and the manual with every feature, and never move something to "tried" that wasn't. `release.test.ts` checks links and versions.
 - **Packaging has its own packages** in `packaging/`, so that a building tool with weaknesses never lands in JAY's. Everything only the window needs is a development dependency, because Vite builds it in.

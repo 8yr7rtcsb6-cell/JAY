@@ -1,4 +1,4 @@
-# JAY Mark I — Version 0.6.1
+# JAY Mark I — Version 0.7.0
 
 Public beta, January 2027. There are four plans. Community is free. Maker, Professional and Enterprise cost money.
 
@@ -10,6 +10,7 @@ Public beta, January 2027. There are four plans. Community is free. Maker, Profe
 - **Listens and speaks** with Whisper and Piper, on your computer, also on “Hey JAY”
 - **Sees** what you show it, and follows your hands to move 3D objects
 - **Builds in 3D:** shapes, imported models, physics for learning, exact parts with JAY’s own CAD, and meshes with Blender. In your own words, too
+- **Makes pictures and short videos** from your words, on your computer
 - **Prepares and watches machines** in Forge, simulated or real. Only a person can start a real one
 - **Helps on your computer** within the folders and applications you approve
 - **Writes new skills** for itself, in a sandbox, and installs them only when you agree
@@ -27,6 +28,13 @@ The [user manual](USER_MANUAL.md) has the details.
 - **Updating itself was tried on Linux only.** Versions before 0.5.0 can't do it, so this one has to be installed by hand once more
 
 The full list is in [What is tested, and what isn't](TESTING.md).
+
+## New in 0.7.0
+
+- **Imagine: pictures and videos from your words,** from JAY Maker up. Your own computer makes them with free models, so nothing leaves it and nothing costs extra. Each plan makes larger pictures and longer, sharper videos: up to 5 seconds with Maker, 15 with Professional and 30 with Enterprise
+- **Say it in the chat:** “Make a picture of a red robot in Paris”. Turn a picture into a video with **Make it move**
+- **It wants a strong computer.** Without a graphics card a small picture took seven to nine minutes on our test computer and each second of a quick video two to three. It was never tried with a graphics card. The Mac and Windows versions of this part have never been run
+- **A tidier small window:** Skills, Memory and Connections are under **More** there
 
 ## New in 0.6.1
 

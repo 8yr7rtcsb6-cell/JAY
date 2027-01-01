@@ -250,6 +250,7 @@ export const PROTECTED: readonly { path: string; why: string }[] = [
   { path: 'src/main/computer/', why: 'it guards your files and apps, and its tests can’t run in isolation' },
   { path: 'src/main/skills/', why: 'it keeps skills in their sandbox' },
   { path: 'src/main/forge/', why: 'it guards real machines' },
+  { path: 'src/main/media/', why: 'it starts another program, and refuses what JAY doesn’t make' },
   { path: 'src/main/engineering/', why: 'it starts other programs' },
   { path: 'src/main/cad/bodyFile.ts', why: 'it checks stored CAD bodies' },
   { path: 'src/main/cad/client.ts', why: 'it limits the time and memory of the CAD engine' },

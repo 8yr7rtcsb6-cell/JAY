@@ -1,6 +1,6 @@
 # Troubleshooting
 
-JAY Mark I, version 0.6.1, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
+JAY Mark I, version 0.7.0, public beta. JAY tries to say what went wrong and what to do. This page is for when that isn't enough.
 
 ## JAY doesn't start
 
@@ -60,6 +60,13 @@ JAY Mark I, version 0.6.1, public beta. JAY tries to say what went wrong and wha
 - **A model has the wrong size:** STL, OBJ and PLY don't say their unit. Correct it in the details of the model
 - **A CAD step is marked:** JAY's engine couldn't do it, and says why. Try a smaller size, fewer edges at once, or another order of the steps
 - **A STEP file isn't read, or parts are missing:** JAY's engine doesn't know every kind of surface yet. Saving the file as AP214 in the other program can help
+
+## Pictures and videos
+
+- **It takes very long:** JAY says below the button which graphics card it uses, or that it found none. Without one the processor does everything. Choose **Quick** and two seconds
+- **There isn't enough memory:** close other programs, above all Ollama with a large model. Then try a lower quality or a shorter video
+- **The program couldn't be started on Windows:** it needs Microsoft's free [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- **The download stops:** press **Download** again. JAY goes on where it stopped and checks every file
 
 ## Machines
 

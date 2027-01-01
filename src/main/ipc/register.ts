@@ -39,7 +39,9 @@ import { registerAdmin } from './admin'
 import { registerCloudCopy } from './cloudCopy'
 import { registerComputer } from './computer'
 import { registerLibrary } from './library'
+import { registerMedia } from './media'
 import { registerSkills } from './skills'
+import type { MediaStudio } from '../media/studio'
 import type { SkillsDesk } from '../skills/desk'
 import {
   parseAssistantRequest,
@@ -167,6 +169,7 @@ export interface HomeServices {
   computer: ComputerDesk
   skills: SkillsDesk
   assets: AssetStore
+  media: MediaStudio
   toolbox: Toolbox
   workshop: Workshop
   forge: Forge
@@ -182,6 +185,7 @@ export interface HomeServices {
 export function registerHome({ handle, listen }: Pick<Gate, 'handle' | 'listen'>, deps: HomeServices): void {
   registerComputer(handle, deps.computer)
   registerSkills(handle, deps.skills, deps.plan.requireSeats)
+  registerMedia(handle, deps.media)
   registerCloudCopy(handle, deps.cloudCopy)
   registerAccount(handle, deps.account)
   registerAdmin(handle, deps.admin)

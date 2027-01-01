@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type JayApi } from '@shared/ipc'
+import type { MediaState } from '@shared/media'
 import type { UpdateView } from '@shared/update'
 import type { ComputerEvent } from '@shared/computer'
 import type { SkillsEvent } from '@shared/skills'
@@ -51,6 +52,19 @@ const api: JayApi = {
     cancelInstall: () => ipcRenderer.invoke(IPC.voiceInstallCancel),
     onInstall: (listener) => subscribe<VoiceDownload>(IPC.voiceInstallEvent, listener),
     remove: (id) => ipcRenderer.invoke(IPC.voiceRemove, id)
+  },
+  media: {
+    state: () => ipcRenderer.invoke(IPC.mediaState),
+    make: (request) => ipcRenderer.invoke(IPC.mediaMake, request),
+    cancel: () => ipcRenderer.invoke(IPC.mediaCancel),
+    install: (pack) => ipcRenderer.invoke(IPC.mediaInstall, pack),
+    cancelInstall: () => ipcRenderer.invoke(IPC.mediaInstallCancel),
+    removePack: (pack) => ipcRenderer.invoke(IPC.mediaRemovePack, pack),
+    preview: (id) => ipcRenderer.invoke(IPC.mediaPreview, id),
+    content: (id) => ipcRenderer.invoke(IPC.mediaContent, id),
+    remove: (id) => ipcRenderer.invoke(IPC.mediaRemove, id),
+    save: (id) => ipcRenderer.invoke(IPC.mediaSave, id),
+    onState: (listener) => subscribe<MediaState>(IPC.mediaEvent, listener)
   },
   library: {
     load: () => ipcRenderer.invoke(IPC.libraryLoad),

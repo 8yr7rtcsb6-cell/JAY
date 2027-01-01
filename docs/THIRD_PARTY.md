@@ -1,6 +1,6 @@
 # Licences
 
-JAY Mark I, version 0.6.1.
+JAY Mark I, version 0.7.0.
 
 ## JAY itself
 
@@ -37,6 +37,13 @@ The full text is in `GPL-3.0.txt`, beside this file in JAY's `resources/docs` fo
 | Northern | OpenSLR 83, CC BY-SA 4.0 |
 | Kristin, John and Norman | Public domain |
 | Joe | CC0 |
+
+| [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), which makes pictures and videos, with ggml, libwebp and libwebm. Their licences come with it | MIT, BSD-3-Clause |
+| [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) and its [small decoder](https://huggingface.co/black-forest-labs/FLUX.2-small-decoder), by Black Forest Labs | Apache-2.0 |
+| [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B), by Alibaba Cloud | Apache-2.0 |
+| [Wan2.2 TI2V 5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B), by the Wan team, and [FastWan2.2](https://huggingface.co/FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers), by FastVideo | Apache-2.0 |
+| [TAEHV](https://github.com/madebyollin/taehv), a small decoder for quick videos, by Ollin Boer Bohan | MIT |
+| [UMT5 XXL](https://huggingface.co/google/umt5-xxl), by Google | Apache-2.0 |
 
 AI models that you download through Ollama have their own licences. Ollama shows them with `ollama show`.
 

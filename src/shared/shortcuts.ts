@@ -8,6 +8,7 @@ export const SHORTCUTS = [
   { id: 'go:studio', group: 'Sections', label: 'Studio', keys: 'Mod+3' },
   { id: 'go:cad', group: 'Sections', label: 'CAD', keys: 'Mod+E' },
   { id: 'go:physics', group: 'Sections', label: 'Physics', keys: 'Mod+P' },
+  { id: 'go:imagine', group: 'Sections', label: 'Imagine', keys: 'Mod+U' },
   { id: 'go:council', group: 'Sections', label: 'Council', keys: 'Mod+4' },
   { id: 'go:forge', group: 'Sections', label: 'Forge', keys: 'Mod+5' },
   { id: 'go:projects', group: 'Sections', label: 'Projects', keys: 'Mod+6' },

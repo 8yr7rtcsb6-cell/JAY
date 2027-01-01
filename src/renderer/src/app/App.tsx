@@ -22,6 +22,7 @@ import { useCloud } from '@/stores/cloud'
 import { useCouncil } from '@/stores/council'
 import { useDownloads } from '@/stores/downloads'
 import { useFiling } from '@/stores/filing'
+import { useMedia } from '@/stores/media'
 import { useMemory } from '@/stores/memory'
 import { useProjects } from '@/stores/projects'
 import { useSpeaker } from '@/stores/speaker'
@@ -46,6 +47,7 @@ const CadView = onDemand(async () => (await import('@/features/cad/CadView')).Ca
 const ConnectionsView = onDemand(async () => (await import('@/features/connections/ConnectionsView')).ConnectionsView)
 const CouncilView = onDemand(async () => (await import('@/features/council/CouncilView')).CouncilView)
 const ForgeView = onDemand(async () => (await import('@/features/forge/ForgeView')).ForgeView)
+const ImagineView = onDemand(async () => (await import('@/features/imagine/ImagineView')).ImagineView)
 const MemoryView = onDemand(async () => (await import('@/features/memory/MemoryView')).MemoryView)
 const PhysicsView = onDemand(async () => (await import('@/features/physics/PhysicsView')).PhysicsView)
 const ProjectsView = onDemand(async () => (await import('@/features/projects/ProjectsView')).ProjectsView)
@@ -56,7 +58,7 @@ const SkillsView = onDemand(async () => (await import('@/features/skills/SkillsV
 const UltronView = onDemand(async () => (await import('@/features/ultron/UltronView')).UltronView)
 const SetupWizard = onDemand(async () => (await import('@/features/setup/SetupWizard')).SetupWizard)
 
-const PREPARED = [AdminView, AssetsView, CadView, ConnectionsView, CouncilView, ForgeView, MemoryView, PhysicsView, ProjectsView, SecurityView, SettingsView, ComputerView, SkillsView, UltronView]
+const PREPARED = [AdminView, AssetsView, CadView, ConnectionsView, CouncilView, ForgeView, ImagineView, MemoryView, PhysicsView, ProjectsView, SecurityView, SettingsView, ComputerView, SkillsView, UltronView]
 
 /** Three views of one stage. It stays when switching between them, because building the 3D workspace takes a while. */
 const STAGES: ReadonlySet<SectionId> = new Set<SectionId>(['dashboard', 'vision', 'studio'])
@@ -78,6 +80,8 @@ function SectionView({ section }: { section: SectionId }): React.JSX.Element {
       return <CadView.View />
     case 'physics':
       return <PhysicsView.View />
+    case 'imagine':
+      return <ImagineView.View />
     case 'council':
       return <CouncilView.View />
     case 'projects':
@@ -189,6 +193,7 @@ export function App(): React.JSX.Element | null {
     const offDownloads = window.jay.provider.onDownload(useDownloads.getState().receive)
     const offVoice = window.jay.voice.onEvent(useVoice.getState().receive)
     const offVoiceFiles = window.jay.voice.onInstall(useVoiceFiles.getState().receive)
+    const offMedia = window.jay.media.onState(useMedia.getState().receive)
     window.addEventListener('keydown', onShortcut)
     const flush = (): void => void flushPersist()
     window.addEventListener('pagehide', flush)
@@ -202,6 +207,7 @@ export function App(): React.JSX.Element | null {
       offDownloads()
       offVoice()
       offVoiceFiles()
+      offMedia()
       window.removeEventListener('keydown', onShortcut)
       window.removeEventListener('pagehide', flush)
     }

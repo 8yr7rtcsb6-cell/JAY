@@ -39,22 +39,27 @@ export interface Launch {
   seconds: number
   /** Added to the bare environment. */
   extra?: Record<string, string>
+  /** Gets what the program prints, piece by piece. Without it nobody listens. */
+  onOutput?: (text: string) => void
+  /** For the user, when the program can't be started. */
+  broken?: string
   signal?: AbortSignal | undefined
 }
 
-/** Starts a program that knows nothing of JAY, and makes sure that it ends. */
-export const launch = ({ command, args, folder, seconds, extra, signal }: Launch): Promise<void> =>
+/** Starts a program that knows nothing of JAY, and makes sure that it ends. Resolves to its exit code. */
+export const launch = ({ command, args, folder, seconds, extra, onOutput, broken = 'The program couldn’t be started. Check it in Settings.', signal }: Launch): Promise<number | null> =>
   new Promise((resolve, reject) => {
     const alone = process.platform !== 'win32'
     const child = spawn(command, args, {
       cwd: folder,
       env: { ...environment(folder, command), ...extra },
       shell: false,
-      stdio: 'ignore',
+      stdio: onOutput ? ['ignore', 'pipe', 'pipe'] : 'ignore',
       windowsHide: true,
       // Its own group, so a launcher script can't leave the real program running.
       detached: alone
     })
+    for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => onOutput?.(text))
     const kill = (): void => {
       try {
         if (alone && child.pid) process.kill(-child.pid, 'SIGKILL')
@@ -80,13 +85,13 @@ export const launch = ({ command, args, folder, seconds, extra, signal }: Launch
     signal?.addEventListener('abort', onAbort)
     child.on('error', () => {
       finish()
-      reject(new WorkError('The program couldn’t be started. Check it in Settings.'))
+      reject(new WorkError(broken))
     })
-    child.on('close', () => {
+    child.on('close', (code) => {
       finish()
       kill()
       if (failure) reject(failure)
-      else resolve()
+      else resolve(code)
     })
     if (signal?.aborted) onAbort()
   })

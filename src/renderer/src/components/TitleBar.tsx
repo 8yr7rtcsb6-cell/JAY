@@ -3,14 +3,52 @@ import { useKeyLabels } from '@/lib/keys'
 import { useAdmin } from '@/stores/admin'
 import { useAuth } from '@/stores/auth'
 import { useSystem } from '@/stores/system'
-import { SECTIONS } from '@/app/sections'
+import { SECTIONS, type SectionId } from '@/app/sections'
 import { useUi } from '@/stores/ui'
 import { openProblems, useUltron } from '@/stores/ultron'
 import { IconButton } from './IconButton'
 import { WindowButtons } from './WindowButtons'
 import { CRASHES } from '@shared/ultron'
 
+/** These move into “More” in a small window, so that there is always room to close it. */
+const LATE: readonly SectionId[] = ['skills', 'memory', 'connections']
+const TAB = 'relative h-12 px-[4.5px] text-[14px] whitespace-nowrap text-mute min-[1400px]:px-2 min-[1640px]:px-3 min-[1640px]:text-base transition-colors hover:text-ink aria-[current]:text-cyan'
+
 const DAY_MS = 24 * 60 * 60_000
+
+function More({ section }: { section: SectionId }): React.JSX.Element {
+  const go = useUi((state) => state.go)
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <div
+      className="relative min-[1290px]:hidden"
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setOpen(false)}
+      onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
+    >
+      <button type="button" aria-expanded={isOpen} data-tab={LATE.includes(section) || undefined} onClick={() => setOpen(!isOpen)} className={`${TAB} ${LATE.includes(section) ? 'text-cyan' : ''}`}>
+        More
+      </button>
+      {isOpen && (
+        <ul aria-label="More sections" className="absolute top-full right-0 z-50 w-40 rounded-xl border border-line bg-hull p-1 shadow-xl">
+          {SECTIONS.filter(({ id }) => LATE.includes(id)).map(({ id, label }) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  go(id)
+                }}
+                className={`w-full rounded-lg px-3 py-1.5 text-left transition hover:bg-raised ${id === section ? 'text-cyan' : ''}`}
+              >
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 function Navigation(): React.JSX.Element {
   const section = useUi((state) => state.section)
@@ -26,9 +64,9 @@ function Navigation(): React.JSX.Element {
     const nav = navRef.current
     if (!nav) return
     const measure = (): void => {
-      const tab = nav.querySelector<HTMLElement>('[aria-current]')
+      const tab = [...nav.querySelectorAll<HTMLElement>('[data-tab]')].find(({ offsetWidth }) => offsetWidth > 0)
       // Security, ULTRON and Administration have no tab, so there is nothing to mark.
-      setMarker((last) => (tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : { ...last, width: 0 }))
+      setMarker((last) => (tab ? { left: tab.getBoundingClientRect().left - nav.getBoundingClientRect().left, width: tab.offsetWidth } : { ...last, width: 0 }))
     }
     measure()
     const observer = new ResizeObserver(measure) // fires once fonts have loaded
@@ -48,13 +86,15 @@ function Navigation(): React.JSX.Element {
           key={id}
           type="button"
           aria-current={id === section ? 'page' : undefined}
+          data-tab={id === section || undefined}
           title={withKeys(label, `go:${id}`)}
           onClick={() => go(id)}
-          className="relative h-12 px-[4.5px] text-[14px] whitespace-nowrap text-mute min-[1240px]:px-2 min-[1480px]:px-3 min-[1480px]:text-base transition-colors hover:text-ink aria-[current]:text-cyan"
+          className={`${TAB} ${LATE.includes(id) ? 'max-[1290px]:hidden' : ''}`}
         >
           {label}
         </button>
       ))}
+      <More section={section} />
     </nav>
   )
 }
@@ -74,7 +114,7 @@ export function TitleBar(): React.JSX.Element {
 
   return (
     <header className={`drag flex h-12 items-center pr-2 ${isMac ? 'pl-24' : 'pl-5'}`}>
-      <h1 className="font-wide mr-3 text-lg min-[1240px]:mr-5 font-bold text-cyan">JAY</h1>
+      <h1 className="font-wide mr-3 text-lg min-[1400px]:mr-5 font-bold text-cyan">JAY</h1>
       <Navigation />
       {localOnly && (
         <button type="button" title="Nothing leaves this computer. Click to change that." onClick={() => useUi.getState().openSettings('privacy')} className="no-drag ml-1.5 shrink-0 rounded-full border border-cyan/50 px-2 py-0.5 text-[12px] whitespace-nowrap text-cyan transition hover:bg-raised">

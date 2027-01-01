@@ -1,6 +1,6 @@
 # User manual
 
-JAY Mark I, version 0.6.1, public beta.
+JAY Mark I, version 0.7.0, public beta.
 
 JAY is a desktop AI assistant that runs on your own computer. It is free, open source, and works offline. To install it, see [Installation](INSTALLATION.md). If something goes wrong, see [Troubleshooting](TROUBLESHOOTING.md). What has been tried and what hasn't is in [What is tested](TESTING.md).
 
@@ -21,6 +21,7 @@ The left half follows the navigation. The right half is always JAY. Drag the bar
 | Vision | Camera with mirror, resolution, full screen, photos and hand tracking. **Show JAY** adds a picture to your next message |
 | Studio | 3D modelling with hierarchy, materials and light |
 | Physics | Sandbox for gravity, collisions and mechanisms, with a timeline. For learning only |
+| Imagine | Pictures and short videos from your words, made on your own computer. From JAY Maker up |
 | Council | Specialists answer, critique each other and agree on one answer |
 | Forge | 3D printers, CNC mills, laser cutters and robotic arms, simulated or real: prepare files, look at them, watch the machine. Export as GLB, glTF, STL, OBJ or PLY |
 | Projects | Your 3D scenes and CAD designs with pictures, folders and older versions |
@@ -35,7 +36,7 @@ The left half follows the navigation. The right half is always JAY. Drag the bar
 
 These are the usual keys. You can change them in Settings.
 
-- **Ctrl+1** to **Ctrl+9**, then **Ctrl+0**, switch sections. **Ctrl+E** opens CAD, **Ctrl+K** opens Computer, **Ctrl+P** opens Physics
+- **Ctrl+1** to **Ctrl+9**, then **Ctrl+0**, switch sections. **Ctrl+E** opens CAD, **Ctrl+K** opens Computer, **Ctrl+P** opens Physics, **Ctrl+U** opens Imagine. In a small window, Skills, Memory and Connections are under **More**
 - **Enter** sends, **Shift+Enter** adds a line, **Esc** stops a reply or ends a spoken conversation, **Try again** asks the last question again
 - **Ctrl+Shift+M** mutes the microphone
 - **Alt+Shift+J** brings JAY to the front from anywhere
@@ -164,6 +165,31 @@ What to know:
 - Imported and CAD models that move are calculated as if shrink-wrapped, so their holes and dents are closed. JAY says so when it happens
 - Gears are a fixed ratio between two hinges. Their teeth don't push each other
 - Up to 200 objects. Many rings or gear shapes touching each other can take longer to calculate than to play
+
+## Make pictures and videos
+
+**Imagine** turns words into pictures and short videos. It belongs to JAY Maker and the plans above. Your own computer does the work with free models, so nothing you describe leaves it, and there is nothing to pay per picture.
+
+1. Choose **Picture** or **Video**, and describe what you want to see
+2. The first time, press **Download**. Pictures need about 5.2 GB, videos about 9.3 GB, and the finest videos 5.4 GB more. You can stop and go on later
+3. Press **Make the picture** or **Make the video**. You can go on working. **Stop** ends it at any time
+
+You can also just say it: “Make a picture of a red robot in Paris” or “Generate a 5 second video of waves at night”.
+
+| Plan | Pictures up to | Videos up to |
+|---|---|---|
+| Maker | 1280 × 736 | 5 seconds, 480p |
+| Professional | 1920 × 1088 | 15 seconds, 720p |
+| Enterprise | 2560 × 1440 | 30 seconds, 720p, also with the full video model |
+
+- **How long it takes depends on your graphics card.** Our test computer has none: there, a small picture took seven to nine minutes, and one second of a quick video between two and three. Large sizes and long videos take hours that way, so start with **Quick**. JAY shows how long the last one like it took
+- **Quick** videos, and all videos on a computer without a graphics card, use a much faster decoder that is a little softer
+- **Videos have no sound.** JAY makes up to five seconds at once and goes on from the last picture. Things can slowly change in longer ones
+- **Make it move** starts a video with a picture you made in JAY
+- **Save a copy** gives you a PNG or WebM file. It says inside that AI made it. Please say so too when you show it to others
+- What you make is encrypted and stays in Imagine until you delete it. **Full backups and the cloud copy don't include it,** so save a copy of what matters
+- JAY refuses sexual and cruel pictures. It looks at your words, and that can't catch everything. Don't make pictures that could hurt or deceive someone
+- It needs macOS 26 or newer on a Mac, Windows on an Intel or AMD processor, or Linux as new as Ubuntu 24.04 on one. **Downloads on this computer** shows what is there and removes it
 
 ## Bring in your own models
 
@@ -394,7 +420,7 @@ Conversations, 3D scenes, CAD designs, councils and memories are in one SQLite d
 - Dates, sizes and the number of things you saved are readable in the database. What you wrote and made isn't
 - Backups you saved elsewhere with an earlier version aren't encrypted. Make a new one and delete those
 - What you export, and originals you save, are ordinary readable files
-- A full backup has no API keys, settings, machines or usage
+- A full backup has no API keys, settings, machines or usage, and no pictures or videos from Imagine
 - Search looks for words and beginnings of words, not for meaning
 
 ## Keep a cloud copy (optional)
@@ -404,7 +430,7 @@ JAY can keep a copy of your library on JAY's server, which runs at [Supabase](ht
 First sign in under **Settings → Online account and plans**. Then switch on **Keep the copy up to date by itself** under **Settings → Cloud copy**, here and on your other computers. Signing in alone copies nothing.
 
 - **Copied:** memories, conversations, 3D scenes, CAD designs, councils and their folders. You choose which
-- **Never copied:** API keys, settings, machines, imported 3D model and STEP files, older versions and the bin
+- **Never copied:** API keys, settings, machines, imported 3D model and STEP files, pictures and videos, older versions and the bin
 - If two computers change the same thing before they sync, you keep both
 - **It isn't end-to-end encrypted.** Each account can only read its own rows, but whoever runs JAY's Supabase project can read everything in it
 - **Delete the cloud copy** empties it. What's on your computer stays
@@ -464,9 +490,9 @@ There are four plans. Each has everything of the one before:
 | Plan | Price | What it adds |
 |---|---|---|
 | **Community** | Free | Local AI, a council of three, voice, camera vision, hand tracking, 3D modelling and exact parts, simulated machines, simulations of up to 10 seconds, your own API keys, projects and the cloud copy |
-| **Maker** | £4.99 a month or £49.99 a year | Drawings, overlap checks, STEP import and editing with Blender. Simulations of up to 30 seconds |
-| **Professional** | £9.99 a month or £99.99 a year | All five specialists in the council, real machines and OrcaSlicer, simulations of up to 60 seconds. Automation is planned, but not built yet |
-| **Enterprise** | £19.99 a month or £199.99 a year | A team: you and up to 4 others share the plan. Simulations of up to 3 minutes |
+| **Maker** | £4.99 a month or £49.99 a year | Drawings, overlap checks, STEP import and editing with Blender. Simulations of up to 30 seconds. Pictures, and videos of up to 5 seconds |
+| **Professional** | £9.99 a month or £99.99 a year | All five specialists in the council, real machines and OrcaSlicer, simulations of up to 60 seconds. Full HD pictures, and sharper videos of up to 15 seconds. Automation is planned, but not built yet |
+| **Enterprise** | £19.99 a month or £199.99 a year | A team: you and up to 4 others share the plan. Simulations of up to 3 minutes. Extra large pictures, and the finest videos of up to 30 seconds |
 
 Community is free and needs no online account. The others cost money and belong to an online account, which is free to create. JAY's administrator can also give someone a plan for free. If **Settings → Online account and plans** says that payments aren't switched on yet, nobody can subscribe until JAY's owner starts them.
 

@@ -31,6 +31,7 @@ import type { CadBody, CadDesign, Clash, Cut, DrawnView, Measurement, Shifts, St
 import type { CouncilEvent, CouncilRequest, CouncilSeating, CouncilSession } from './council'
 import type { MeshResult, MeshStep, ToolId, ToolStatus, WorkReply } from './engineering'
 import type { ForgeData, MachineDraft, MachineStatus, Recipe, SlicerChoices, SlicerPrinter, StartCheck, ToolPath } from './forge'
+import type { MediaItem, MediaReply, MediaRequest, MediaState, PackId } from './media'
 import type { Access, Billing, PlanChoice, SoldPlan } from './plans'
 import type { TeamAction, TeamState } from './team'
 import type { OnlineEvent, OnlineSession, ServerStatus } from './online'
@@ -187,6 +188,17 @@ export const IPC = {
   ultronForget: 'ultron:forget',
   ultronReport: 'ultron:report',
   ultronSave: 'ultron:save',
+  mediaState: 'media:state',
+  mediaMake: 'media:make',
+  mediaCancel: 'media:cancel',
+  mediaInstall: 'media:install',
+  mediaInstallCancel: 'media:install-cancel',
+  mediaRemovePack: 'media:remove-pack',
+  mediaPreview: 'media:preview',
+  mediaContent: 'media:content',
+  mediaRemove: 'media:remove',
+  mediaSave: 'media:save',
+  mediaEvent: 'media:event',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   summonTaken: 'settings:summon-taken',
@@ -333,6 +345,25 @@ export interface JayApi {
     openBackup(secret?: string): Promise<LibraryReply<BackupOpened>>
     /** Opens the folder with the library. */
     reveal(): Promise<void>
+  }
+  /** Pictures and videos made on this computer. */
+  media: {
+    state(): Promise<MediaState>
+    /** Resolves when it is done, which can take hours. */
+    make(request: MediaRequest): Promise<MediaReply<MediaItem>>
+    cancel(): Promise<void>
+    /** False when the user stopped it. */
+    install(pack: PackId): Promise<MediaReply<boolean>>
+    cancelInstall(): Promise<void>
+    removePack(pack: PackId): Promise<MediaReply<null>>
+    /** A small JPEG or WebP. */
+    preview(id: string): Promise<MediaReply<Uint8Array<ArrayBuffer>>>
+    /** The PNG or WebM itself. */
+    content(id: string): Promise<MediaReply<Uint8Array<ArrayBuffer>>>
+    remove(id: string): Promise<MediaReply<null>>
+    /** Asks where to save it. False when the user cancelled. */
+    save(id: string): Promise<MediaReply<boolean>>
+    onState(listener: (state: MediaState) => void): () => void
   }
   /** Imported 3D models. The window hands over bytes and never learns where files are. */
   assets: {

@@ -9,8 +9,10 @@ import type { AssistantErrorCode, AssistantEvent, Conversation, Message } from '
 import { readCameraRequest } from '@/lib/cameraWords'
 import { toContext, toTurns } from '@/lib/history'
 import { currentSeating } from '@/lib/modes'
+import { readMediaWish } from '@/lib/mediaWords'
 import { persist } from '@/lib/persist'
 import { explainRefusal, runInWorkspace, runStageCommand } from '@/lib/runStageCommand'
+import { runMediaWish } from '@/lib/runMediaWish'
 import { runPhysicsCommand } from '@/lib/runPhysicsCommand'
 import { viewerFor } from '@/lib/viewer'
 import { contextFor, type BuildContext } from '@/lib/workspaceView'
@@ -218,6 +220,8 @@ export const useChat = create<ChatState>()((set, get) => {
         if (more === null) await get().ask(camera.rest, options)
         return
       }
+      const wish = isPlain ? readMediaWish(text) : null
+      if (wish) return get().report(text, await runMediaWish(wish), 'Imagine')
       // First, because “run the simulation” also sounds like opening an app.
       const moved = isPlain ? runPhysicsCommand(text) : null
       if (moved !== null) return get().report(text, moved)

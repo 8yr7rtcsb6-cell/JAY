@@ -1,6 +1,7 @@
-import { app, clipboard, dialog, globalShortcut, Notification, powerMonitor, shell, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, globalShortcut, nativeImage, Notification, powerMonitor, powerSaveBlocker, shell, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { ComputerEvent } from '@shared/computer'
 import { READABLE } from '@shared/computerWords'
@@ -47,6 +48,11 @@ import { createForgeStore } from './forge/store'
 import createForgeWorker from './forge/worker?nodeWorker'
 import { createCadEngine } from './cad/client'
 import createCadWorker from './cad/worker?nodeWorker'
+import { createMediaEngine } from './media/engine'
+import { createMediaFiles } from './media/files'
+import { packsFor, unsupportedHere } from './media/packs'
+import { createMediaStore } from './media/store'
+import { createMediaStudio } from './media/studio'
 import { createDesk } from './memory/desk'
 import { createBundler } from './skills/bundle'
 import { createSandbox, SANDBOX_ARGS } from './skills/client'
@@ -80,6 +86,8 @@ import { createVoice } from './voice/voice'
 
 import type { HomeServices } from './ipc/register'
 
+/** The longer side of a preview, in pixels. */
+const PREVIEW_SIDE = 480
 const REMINDERS_EVERY_MS = 15_000
 /** How often JAY asks whether the administrator changed something about this account. */
 const STANDING_EVERY_MS = 60 * 60_000
@@ -172,6 +180,39 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       plan.require('machines')
     },
     now: () => new Date()
+  })
+  // What is stopped while signing out must not show its list to whoever comes next.
+  let isLeft = false
+  const mediaFiles = await createMediaFiles(join(shared, 'media'), { packs: packsFor(process.platform, process.arch), mayDownload: () => !isLocalOnly() })
+  const media = createMediaStudio({
+    engine: createMediaEngine({ path: mediaFiles.path, temporary: join(folder, 'jobs') }),
+    files: mediaFiles,
+    store: await createMediaStore(join(folder, 'media'), safe),
+    unsupported: unsupportedHere(),
+    memoryGb: Math.round(totalmem() / 1024 ** 3),
+    requirePlan: () => plan.require('media'),
+    limits: () => plan.access().limits.media,
+    beyond: (what) => new PlanError(`${what} belong to a larger plan. See Settings, Online account and plans.`),
+    shrink: (png) => {
+      const picture = nativeImage.createFromBuffer(Buffer.from(png))
+      return picture.resize(picture.getAspectRatio() > 1 ? { width: PREVIEW_SIDE } : { height: PREVIEW_SIDE }).toJPEG(82)
+    },
+    saveFile: async (name, kind, content) => {
+      const window = getWindow()
+      const filter = kind === 'picture' ? { name: 'Picture (PNG)', extensions: ['png'] } : { name: 'Video (WebM)', extensions: ['webm'] }
+      const chosen = window ? (await dialog.showSaveDialog(window, { title: 'Save', defaultPath: name, filters: [filter] })).filePath : ''
+      if (!chosen) return false
+      await writeFile(chosen, await content())
+      return true
+    },
+    stayAwake: () => {
+      const id = powerSaveBlocker.start('prevent-app-suspension')
+      return () => powerSaveBlocker.stop(id)
+    },
+    emit: (state) => {
+      if (!isLeft) getWindow()?.webContents.send(IPC.mediaEvent, state)
+    },
+    now: Date.now
   })
   const telemetry = createTelemetry(shared)
   const voice = createVoice({
@@ -312,6 +353,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     council.cancelAll()
     voice.stop()
     workshop.cancelAll()
+    media.cancel()
     forge.cancelAll()
     computer.forget()
     skills.cancelAll()
@@ -392,6 +434,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
       skills.cancelAll()
       downloads.cancel()
       voice.cancelInstall()
+      media.cancelInstall()
     }
   })
 
@@ -402,6 +445,7 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
   getWindow()?.setBackgroundColor(background())
 
   const letGo = (): void => {
+    isLeft = true
     clearTimeout(firstReminder)
     clearInterval(reminding)
     clearInterval(askingStanding)
@@ -409,13 +453,14 @@ export async function openHome(entry: Entry, { getWindow, summon, shared, cipher
     if (summonKeys) globalShortcut.unregister(summonKeys)
     downloads.cancel()
     voice.cancelInstall()
+    media.cancelInstall()
     account.cancel()
     stopEverything()
     workshop.close()
   }
 
   return {
-    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, admin, computer, skills, assets, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
+    services: { assistant, council, provider, downloads, cloud, voice, desk, cloudCopy, account, admin, computer, skills, assets, media, toolbox, workshop, forge, settings, plan, summonTaken: () => summonTaken, telemetry, note },
     background,
     mayUse: (type) => settings.get()[type === 'video' ? 'allowCamera' : 'allowMicrophone'],
     stopEverything,
