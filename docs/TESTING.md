@@ -57,7 +57,7 @@ JAY Mark I, version 0.6.1, public beta. Everything here was checked by automatic
 - Recovery after JAY is killed, its window crashes, its database is damaged, or it fails to start
 - On Ubuntu 24.04: installing the `.deb`, starting it with its sandbox, and removing it, which left the work in place. The `.tar.gz` too
 - Updating itself, with two installed versions on Linux: fetching what changed, restarting with it, a changed file, a version that crashes, and going back
-- **The steps GitHub takes to build and publish a version,** from a fresh copy on Linux, except for the upload itself
+- **Building and publishing a version on GitHub with one click.** 0.6.1 was made that way, every file was downloaded again and checked, and a 0.6.0 from the release page updated itself to it on Linux
 - **Updating itself from the real release page on GitHub,** on Linux, from 0.5.1 to 0.6.0. That 0.5.1 was built anew from its source
 - **Teams on the real server:** making one, inviting, joining, refusing, removing. The accounts used for it are deleted
 
