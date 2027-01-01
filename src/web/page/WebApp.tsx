@@ -10,6 +10,8 @@ import { DoorPage, type DoorWays } from '@/features/door/DoorPage'
 import { AccountPage } from './AccountPage'
 import { server, whenEnded, type Arrival, type Me } from './server'
 
+const DOWNLOADS = 'https://github.com/8yr7rtcsb6-cell/jay/releases/latest'
+
 const kindOf = ({ standing }: Me): string => (standing?.role ? ADMIN_ROLES[standing.role] : PLAN_SHORT[accessFor({ now: Date.now(), standing, picked: 'community' }).plan])
 
 /** The code a link in an email, Google or Apple came back with. It is taken out of the address at once. */
@@ -109,15 +111,23 @@ export function WebApp(): React.JSX.Element | null {
           mayRegister
           code={code ? { text: code, scope: 'online', onDone: () => setCode(null) } : null}
           more={
-            logins.length > 0 && (
-              <div className="flex gap-2">
-                {logins.map((id) => (
-                  <Button key={id} className="flex-1" onClick={() => void server.addressFor(id, false).then((reply) => (reply.ok ? location.assign(reply.value) : setNotice(reply.message)))}>
-                    Continue with {LOGINS[id]}
-                  </Button>
-                ))}
-              </div>
-            )
+            <div className="space-y-4">
+              {logins.length > 0 && (
+                <div className="flex gap-2">
+                  {logins.map((id) => (
+                    <Button key={id} className="flex-1" onClick={() => void server.addressFor(id, false).then((reply) => (reply.ok ? location.assign(reply.value) : setNotice(reply.message)))}>
+                      Continue with {LOGINS[id]}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <p className="text-mute">
+                No JAY on this computer yet?{' '}
+                <a href={DOWNLOADS} rel="noreferrer" className="text-cyan underline underline-offset-4">
+                  Download JAY
+                </a>
+              </p>
+            </div>
           }
         />
       </div>

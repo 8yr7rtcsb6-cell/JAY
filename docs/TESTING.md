@@ -33,7 +33,7 @@ JAY Mark I, version 0.6.0, public beta. Everything here was checked by automatic
 - **The web page at its final address.** It ran on the test computer, against the real server and in Cloudflare's own program for trying pages. Nobody has put it online yet
 - **Emails** to confirm an address or for a forgotten password, and **signing in with Google or Apple,** against the real project. A stand-in took their place
 - **Becoming the owner** in the real project. It was tried with the same database rules on the test computer. A temporary administrator was used in the real project, and deleted
-- **Updating itself on Windows and macOS,** and from the real release page. It was tried with an installed JAY on Linux and a server on the same computer
+- **Updating itself on Windows and macOS**
 - **Browsers other than Chromium** for the web page
 - **Reminders, screen sharing and the system's credential store on Windows and macOS**
 - **3D models above about 500,000 triangles in the workspace.** They open, but the test computer couldn't draw them smoothly
@@ -55,6 +55,8 @@ JAY Mark I, version 0.6.0, public beta. Everything here was checked by automatic
 - Recovery after JAY is killed, its window crashes, its database is damaged, or it fails to start
 - On Ubuntu 24.04: installing the `.deb`, starting it with its sandbox, and removing it, which left the work in place. The `.tar.gz` too
 - Updating itself, with two installed versions on Linux: fetching what changed, restarting with it, a changed file, a version that crashes, and going back
+- **Updating itself from the real release page on GitHub,** on Linux, from 0.5.1 to 0.6.0. That 0.5.1 was built anew from its source
+- **Teams on the real server:** making one, inviting, joining, refusing, removing. The accounts used for it are deleted
 
 ## Not there yet
 

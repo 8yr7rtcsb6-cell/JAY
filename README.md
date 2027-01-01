@@ -6,6 +6,8 @@ It chats, listens and speaks, sees what you show it, builds in 3D with your hand
 
 > **This is a test version.** JAY has never been connected to a physical machine, and its Windows and ARM Linux versions have never been started, and its Mac version was only opened by one person. See [what is tested, and what isn't](docs/TESTING.md).
 
+**[Download JAY](https://github.com/8yr7rtcsb6-cell/jay/releases/latest)** for Mac, Windows or Linux. [Installation](docs/INSTALLATION.md) says which file you need.
+
 ## Documents
 
 All of them are in JAY too, under **Settings → About and help**.
